@@ -1,0 +1,530 @@
+"use client";
+
+import React, { useState } from "react";
+import { useAppShell } from "@/components/AppShell";
+import { CheckIcon } from "@/components/Icons";
+import { PROVIDER_PRESETS, type ProviderPreset } from "@/lib/providers";
+import type {
+  ExecutionMode,
+  ProviderId,
+  PublicSettings,
+  ThemeMode,
+} from "@/types/planner";
+
+const AGENT_OPTIONS = [
+  "Antigravity",
+  "Cursor",
+  "Claude Code",
+  "Gemini CLI",
+  "Codex",
+  "Windsurf",
+];
+
+const EXECUTION_MODES: Array<{
+  id: ExecutionMode;
+  title: string;
+  description: string;
+}> = [
+  {
+    id: "auto",
+    title: "Otomatis",
+    description: "AI Live jika key ada, otomatis Mode Template jika belum.",
+  },
+  {
+    id: "simulation",
+    title: "Mode Template",
+    description: "Draf template statis tanpa API key (bukan AI asli).",
+  },
+  {
+    id: "live",
+    title: "Wajib AI Live",
+    description: "Selalu memanggil provider AI asli.",
+  },
+];
+
+function SettingsForm({
+  initialSettings,
+  theme,
+  setTheme,
+  refreshSettings,
+}: {
+  initialSettings: PublicSettings | null;
+  theme: ThemeMode;
+  setTheme: (next: ThemeMode) => Promise<void>;
+  refreshSettings: () => Promise<void>;
+}) {
+  const defaultProvider = initialSettings?.provider || "gemini";
+  const [provider, setProvider] = useState<ProviderId>(defaultProvider);
+  const [model, setModel] = useState(
+    initialSettings?.model || PROVIDER_PRESETS[defaultProvider].defaultModel
+  );
+  const [apiKeyInput, setApiKeyInput] = useState("");
+  const [baseUrl, setBaseUrl] = useState(
+    initialSettings?.baseUrl || PROVIDER_PRESETS[defaultProvider].defaultBaseUrl
+  );
+  const [preferredAgent, setPreferredAgent] = useState(
+    initialSettings?.preferredAgent || "Antigravity"
+  );
+  const [executionMode, setExecutionMode] = useState<ExecutionMode>(
+    initialSettings?.executionMode || "auto"
+  );
+
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<{
+    ok: boolean;
+    message: string;
+    latencyMs?: number;
+  } | null>(null);
+
+  const activePreset: ProviderPreset = PROVIDER_PRESETS[provider];
+
+  const handleSelectProvider = (nextId: ProviderId) => {
+    const preset = PROVIDER_PRESETS[nextId];
+    setProvider(nextId);
+    setModel(preset.defaultModel);
+    setBaseUrl(preset.defaultBaseUrl);
+    setTestResult(null);
+    setSaveMessage(null);
+    setSaveError(null);
+  };
+
+  const handleSave = async (e: React.FormEvent, clearKey = false) => {
+    e.preventDefault();
+    setSaving(true);
+    setSaveMessage(null);
+    setSaveError(null);
+
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider,
+          model: model.trim() || activePreset.defaultModel,
+          apiKey: apiKeyInput.trim() || undefined,
+          clearApiKey: clearKey,
+          baseUrl: baseUrl.trim() || activePreset.defaultBaseUrl,
+          preferredAgent,
+          executionMode,
+          theme,
+        }),
+      });
+      const data = (await res.json()) as {
+        settings?: PublicSettings;
+        error?: string;
+      };
+      if (!res.ok) {
+        setSaveError(data.error || "Gagal menyimpan pengaturan.");
+        return;
+      }
+      setApiKeyInput("");
+      await refreshSettings();
+      setSaveMessage(
+        clearKey
+          ? "API key tersimpan berhasil dihapus."
+          : "Pengaturan provider AI berhasil disimpan."
+      );
+    } catch {
+      setSaveError("Terjadi kesalahan saat menyimpan ke database lokal.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleTestConnection = async () => {
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const res = await fetch("/api/settings/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider,
+          model: model.trim() || activePreset.defaultModel,
+          apiKey: apiKeyInput.trim() || undefined,
+          baseUrl: baseUrl.trim() || activePreset.defaultBaseUrl,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        latencyMs?: number;
+        reply?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setTestResult({
+          ok: false,
+          message: data.error || "Tes koneksi gagal.",
+        });
+        return;
+      }
+      setTestResult({
+        ok: true,
+        latencyMs: data.latencyMs,
+        message: `Terhubung (${data.latencyMs} ms). Respon: "${data.reply}"`,
+      });
+    } catch {
+      setTestResult({
+        ok: false,
+        message: "Gagal menghubungi endpoint tes koneksi.",
+      });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  return (
+    <form onSubmit={(e) => void handleSave(e, false)} className="space-y-6">
+      {/* Execution Mode Selector */}
+      <section aria-labelledby="exec-mode-title" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2
+            id="exec-mode-title"
+            className="text-sm font-semibold text-[var(--text-primary)]"
+          >
+            1. Mode Eksekusi AI
+          </h2>
+          <span className="text-xs text-[var(--text-muted)]">
+            Saat ini aktif:{" "}
+            <strong className="text-[var(--text-primary)]">
+              {initialSettings?.effectiveMode === "live"
+                ? "AI Live"
+                : "Mode Template"}
+            </strong>
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {EXECUTION_MODES.map((m) => {
+            const selected = executionMode === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setExecutionMode(m.id)}
+                aria-pressed={selected}
+                className={`text-left p-4 rounded-lg border transition-colors space-y-1 ${
+                  selected
+                    ? "border-[var(--accent-text)] bg-[var(--accent-soft)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-[var(--text-primary)]">
+                    {m.title}
+                  </span>
+                  {selected && (
+                    <CheckIcon className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                  )}
+                </div>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  {m.description}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Provider Selector Cards */}
+      <section aria-labelledby="provider-section-title" className="space-y-3">
+        <h2
+          id="provider-section-title"
+          className="text-sm font-semibold text-[var(--text-primary)]"
+        >
+          2. Pilih Provider AI (untuk Mode AI Live)
+        </h2>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {Object.values(PROVIDER_PRESETS).map((preset) => {
+            const selected = provider === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => handleSelectProvider(preset.id)}
+                aria-pressed={selected}
+                className={`text-left p-3.5 rounded-lg border transition-colors space-y-1 ${
+                  selected
+                    ? "border-[var(--accent-text)] bg-[var(--accent-soft)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-[var(--text-primary)]">
+                    {preset.name}
+                  </span>
+                  {selected && (
+                    <CheckIcon className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                  )}
+                </div>
+                <div className="text-xs font-medium text-[var(--accent-text)]">
+                  {preset.pricingLabel}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Credential & Model Form */}
+      <section
+        aria-labelledby="credentials-section-title"
+        className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2
+              id="credentials-section-title"
+              className="text-sm font-semibold text-[var(--text-primary)]"
+            >
+              3. Konfigurasi {activePreset.name}
+            </h2>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">
+              {activePreset.description}
+            </p>
+          </div>
+          {activePreset.keyUrl && (
+            <a
+              href={activePreset.keyUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs font-semibold text-[var(--accent-text)] hover:underline shrink-0"
+            >
+              Buat API Key
+            </a>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <label
+            htmlFor="settings-model"
+            className="block text-xs font-semibold text-[var(--text-secondary)]"
+          >
+            Nama Model
+          </label>
+          <input
+            id="settings-model"
+            type="text"
+            value={model}
+            onChange={(e) => setModel(e.target.value)}
+            placeholder={activePreset.defaultModel}
+            className="w-full min-h-[42px] px-3 rounded-md text-sm font-mono bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[var(--border-strong)] text-[var(--text-primary)]"
+          />
+          {activePreset.suggestedModels.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {activePreset.suggestedModels.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setModel(m)}
+                  className={`px-2.5 min-h-[32px] rounded text-xs font-mono border ${
+                    model === m
+                      ? "border-[var(--accent-text)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {activePreset.requiresApiKey && (
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label
+                htmlFor="settings-api-key"
+                className="block text-xs font-semibold text-[var(--text-secondary)]"
+              >
+                API Key
+              </label>
+              {initialSettings?.maskedApiKey && (
+                <span className="text-xs text-[var(--text-muted)] font-mono">
+                  Tersimpan: {initialSettings.maskedApiKey}
+                </span>
+              )}
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                id="settings-api-key"
+                type="password"
+                value={apiKeyInput}
+                onChange={(e) => setApiKeyInput(e.target.value)}
+                placeholder={
+                  initialSettings?.hasApiKey
+                    ? "Biarkan kosong jika tidak ingin mengganti key tersimpan"
+                    : activePreset.keyPlaceholder
+                }
+                className="flex-1 min-h-[42px] px-3 rounded-md text-sm font-mono bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[var(--border-strong)] text-[var(--text-primary)]"
+              />
+              {initialSettings?.hasApiKey && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={(e) => void handleSave(e, true)}
+                  className="min-h-[42px] px-3.5 rounded-md text-xs font-medium border border-[var(--danger)]/50 text-[var(--danger)] hover:bg-[var(--danger-soft)]"
+                >
+                  Hapus Key
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="settings-base-url"
+              className="block text-xs font-semibold text-[var(--text-secondary)]"
+            >
+              Base URL Endpoint
+            </label>
+            <input
+              id="settings-base-url"
+              type="url"
+              value={baseUrl}
+              onChange={(e) => setBaseUrl(e.target.value)}
+              placeholder={activePreset.defaultBaseUrl}
+              className="w-full min-h-[42px] px-3 rounded-md text-xs font-mono bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[var(--border-strong)] text-[var(--text-primary)]"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="settings-agent"
+              className="block text-xs font-semibold text-[var(--text-secondary)]"
+            >
+              Target Coding Agent Default
+            </label>
+            <select
+              id="settings-agent"
+              value={preferredAgent}
+              onChange={(e) => setPreferredAgent(e.target.value)}
+              className="w-full min-h-[42px] px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+            >
+              {AGENT_OPTIONS.map((agent) => (
+                <option key={agent} value={agent}>
+                  {agent}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="pt-2 flex flex-wrap items-center gap-3">
+          <button
+            type="submit"
+            disabled={saving}
+            className="min-h-[44px] px-5 rounded-md text-sm font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60"
+          >
+            {saving ? "Menyimpan..." : "Simpan Pengaturan"}
+          </button>
+
+          <button
+            type="button"
+            disabled={testing}
+            onClick={() => void handleTestConnection()}
+            className="min-h-[44px] px-4 rounded-md text-sm font-semibold border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] disabled:opacity-60"
+          >
+            {testing ? "Menguji Koneksi..." : "Tes Koneksi Model"}
+          </button>
+        </div>
+
+        {saveMessage && (
+          <p
+            role="status"
+            className="text-xs font-medium text-[var(--success)] bg-[var(--success-soft)] px-3 py-2 rounded-md border border-[var(--success)]/30"
+          >
+            {saveMessage}
+          </p>
+        )}
+        {saveError && (
+          <p
+            role="alert"
+            className="text-xs font-medium text-[var(--danger)] bg-[var(--danger-soft)] px-3 py-2 rounded-md border border-[var(--danger)]/30"
+          >
+            {saveError}
+          </p>
+        )}
+        {testResult && (
+          <p
+            role={testResult.ok ? "status" : "alert"}
+            className={`text-xs font-medium px-3 py-2 rounded-md border ${
+              testResult.ok
+                ? "text-[var(--success)] bg-[var(--success-soft)] border-[var(--success)]/30"
+                : "text-[var(--danger)] bg-[var(--danger-soft)] border-[var(--danger)]/30"
+            }`}
+          >
+            {testResult.message}
+          </p>
+        )}
+      </section>
+
+      {/* Theme Preference */}
+      <section
+        aria-labelledby="theme-section-title"
+        className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+      >
+        <div>
+          <h2
+            id="theme-section-title"
+            className="text-sm font-semibold text-[var(--text-primary)]"
+          >
+            Tema Antarmuka
+          </h2>
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+            Pilih mode gelap atau terang sesuai kondisi pencahayaan kerjamu.
+          </p>
+        </div>
+
+        <div className="inline-flex rounded-md p-1 bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+          {(["light", "dark"] as ThemeMode[]).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => void setTheme(mode)}
+              aria-pressed={theme === mode}
+              className={`min-h-[40px] px-4 rounded text-xs font-semibold ${
+                theme === mode
+                  ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              {mode === "light" ? "Terang" : "Gelap"}
+            </button>
+          ))}
+        </div>
+      </section>
+    </form>
+  );
+}
+
+export default function SettingsPage() {
+  const { settings, theme, setTheme, refreshSettings } = useAppShell();
+
+  return (
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+      <div className="space-y-1.5 border-b border-[var(--border-subtle)] pb-4">
+        <h1 className="text-2xl font-bold text-[var(--text-primary)]">
+          Settings AI
+        </h1>
+        <p className="text-sm text-[var(--text-secondary)]">
+          Atur mode eksekusi, provider BYOK, coding agent, dan tema.
+        </p>
+      </div>
+
+      <SettingsForm
+        key={settings ? "loaded" : "loading"}
+        initialSettings={settings}
+        theme={theme}
+        setTheme={setTheme}
+        refreshSettings={refreshSettings}
+      />
+    </div>
+  );
+}

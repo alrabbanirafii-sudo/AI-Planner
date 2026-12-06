@@ -1,0 +1,102 @@
+import { connection, NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
+import { getDb, getOrCreateSettings } from "@/db";
+import { settings } from "@/db/schema";
+import { PROVIDER_PRESETS } from "@/lib/providers";
+import { serializeSettings } from "@/lib/serializers";
+import type { ExecutionMode, ProviderId, ThemeMode } from "@/types/planner";
+
+export async function GET() {
+  await connection();
+  const row = getOrCreateSettings();
+  return NextResponse.json({
+    settings: serializeSettings(row),
+    presets: Object.values(PROVIDER_PRESETS),
+  });
+}
+
+export async function PUT(request: Request) {
+  try {
+    const body = (await request.json()) as {
+      provider?: string;
+      model?: string;
+      apiKey?: string;
+      clearApiKey?: boolean;
+      baseUrl?: string;
+      theme?: string;
+      preferredAgent?: string;
+      executionMode?: string;
+    };
+
+    const current = getOrCreateSettings();
+    const nextProvider = (
+      body.provider && body.provider in PROVIDER_PRESETS
+        ? body.provider
+        : current.provider
+    ) as ProviderId;
+
+    const preset = PROVIDER_PRESETS[nextProvider];
+    const nextModel =
+      typeof body.model === "string" && body.model.trim()
+        ? body.model.trim()
+        : nextProvider !== current.provider
+        ? preset.defaultModel
+        : current.model;
+
+    let nextApiKey = current.apiKey;
+    if (body.clearApiKey) {
+      nextApiKey = "";
+    } else if (typeof body.apiKey === "string" && body.apiKey.trim()) {
+      nextApiKey = body.apiKey.trim();
+    }
+
+    const nextBaseUrl =
+      typeof body.baseUrl === "string"
+        ? body.baseUrl.trim()
+        : nextProvider !== current.provider
+        ? preset.defaultBaseUrl
+        : current.baseUrl;
+
+    const nextTheme: ThemeMode =
+      body.theme === "light" || body.theme === "dark"
+        ? body.theme
+        : (current.theme as ThemeMode);
+
+    const nextAgent =
+      typeof body.preferredAgent === "string" && body.preferredAgent.trim()
+        ? body.preferredAgent.trim()
+        : current.preferredAgent;
+
+    const nextExecutionMode: ExecutionMode =
+      body.executionMode === "auto" ||
+      body.executionMode === "simulation" ||
+      body.executionMode === "live"
+        ? body.executionMode
+        : (current.executionMode as ExecutionMode) || "auto";
+
+    const db = getDb();
+    db.update(settings)
+      .set({
+        provider: nextProvider,
+        model: nextModel,
+        apiKey: nextApiKey,
+        baseUrl: nextBaseUrl,
+        theme: nextTheme,
+        preferredAgent: nextAgent,
+        executionMode: nextExecutionMode,
+        updatedAt: Date.now(),
+      })
+      .where(eq(settings.id, "default"))
+      .run();
+
+    const updated = getOrCreateSettings();
+    return NextResponse.json({
+      settings: serializeSettings(updated),
+      presets: Object.values(PROVIDER_PRESETS),
+    });
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : "Gagal menyimpan pengaturan.";
+    return NextResponse.json({ error: msg }, { status: 400 });
+  }
+}

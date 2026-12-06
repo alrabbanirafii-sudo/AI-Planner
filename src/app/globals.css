@@ -1,0 +1,220 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="dark"] {
+  --bg-canvas: #111317;
+  --bg-surface: #181b21;
+  --bg-surface-2: #20242c;
+  --border-subtle: #2b303b;
+  --border-strong: #6b768b;
+  --text-primary: #f3f4f6;
+  --text-secondary: #b4bcc8;
+  --text-muted: #8e98a8;
+  --accent: #f97316;
+  --accent-hover: #ea580c;
+  --accent-fg: #111317;
+  --accent-text: #fb923c;
+  --accent-soft: rgba(249, 115, 22, 0.14);
+  --success: #4ade80;
+  --success-soft: rgba(74, 222, 128, 0.14);
+  --warning: #fbbf24;
+  --warning-soft: rgba(251, 191, 36, 0.14);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.14);
+  --shadow-elevated: 0 12px 28px -8px rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg-canvas: #f7f6f2;
+  --bg-surface: #ffffff;
+  --bg-surface-2: #efece5;
+  --border-subtle: #ddd8ce;
+  --border-strong: #7a766e;
+  --text-primary: #18181b;
+  --text-secondary: #47474e;
+  --text-muted: #565660;
+  --accent: #c2410c;
+  --accent-hover: #9a3412;
+  --accent-fg: #ffffff;
+  --accent-text: #b83b08;
+  --accent-soft: rgba(194, 65, 12, 0.1);
+  --success: #15803d;
+  --success-soft: rgba(21, 128, 61, 0.1);
+  --warning: #9a5b06;
+  --warning-soft: rgba(154, 91, 6, 0.12);
+  --danger: #b91c1c;
+  --danger-soft: rgba(185, 28, 28, 0.1);
+  --shadow-elevated: 0 10px 24px -8px rgba(24, 24, 27, 0.14);
+  color-scheme: light;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  code,
+  pre,
+  kbd {
+    font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  }
+
+  a[href],
+  button,
+  summary,
+  select,
+  label[for],
+  label:has(> input[type="checkbox"], > input[type="radio"]),
+  [role="button"],
+  [role="link"],
+  [role="tab"],
+  [role="menuitem"],
+  [role="option"],
+  [role="switch"],
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="file"],
+  input[type="submit"],
+  input[type="button"],
+  input[type="reset"] {
+    cursor: pointer;
+  }
+
+  :disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  :where(a, button, input, textarea, select, [tabindex]):focus-visible {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 2px;
+  }
+}
+
+.skip-link {
+  position: absolute;
+  top: -48px;
+  left: 12px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: 6px;
+  background-color: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.skip-link:focus {
+  top: 12px;
+}
+
+/* Editorial markdown formatting for PRD documents */
+.prd-prose {
+  color: var(--text-primary);
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.prd-prose h3 {
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.prd-prose h3:first-child {
+  margin-top: 0;
+}
+
+.prd-prose p {
+  margin-bottom: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.prd-prose ul,
+.prd-prose ol {
+  margin-bottom: 0.875rem;
+  padding-left: 1.25rem;
+  color: var(--text-secondary);
+}
+
+.prd-prose ul {
+  list-style-type: disc;
+}
+
+.prd-prose ol {
+  list-style-type: decimal;
+}
+
+.prd-prose li {
+  margin-bottom: 0.35rem;
+}
+
+.prd-prose strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.prd-prose code {
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  font-size: 0.84em;
+  color: var(--text-primary);
+}
+
+.prd-prose pre {
+  margin: 0.875rem 0;
+  padding: 0.875rem 1rem;
+  border-radius: 8px;
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+.prd-prose pre code {
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+
+.prd-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.875rem 0;
+  font-size: 0.84rem;
+}
+
+.prd-prose th,
+.prd-prose td {
+  border: 1px solid var(--border-subtle);
+  padding: 0.5rem 0.7rem;
+  text-align: left;
+}
+
+.prd-prose th {
+  background-color: var(--bg-surface-2);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

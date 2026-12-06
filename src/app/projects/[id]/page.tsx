@@ -1,0 +1,1237 @@
+"use client";
+
+import React, {
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import Link from "next/link";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useAppShell } from "@/components/AppShell";
+import { ClarifyingCard } from "@/components/ClarifyingCard";
+import { DesignCanvasPane } from "@/components/DesignCanvasPane";
+import { PrdDocumentPane } from "@/components/PrdDocumentPane";
+import { ProgressBanner } from "@/components/ProgressBanner";
+import { TaskBenchmarkPane } from "@/components/TaskBenchmarkPane";
+import {
+  ClientApiError,
+  postWithProgress,
+  type ClientProgressState,
+} from "@/lib/sse-client";
+import type {
+  ClarifyingAnswer,
+  DesignDevice,
+  DesignScreen,
+  DesignStylePreset,
+  PlannerMessage,
+  PlannerPrdVersion,
+  PlannerProject,
+  PlannerTask,
+  PrdSection,
+  PublicSettings,
+  TaskStatus,
+} from "@/types/planner";
+
+interface ProjectBundleResponse {
+  project: PlannerProject;
+  messages: PlannerMessage[];
+  prdVersions: PlannerPrdVersion[];
+  tasks: PlannerTask[];
+  designs: DesignScreen[];
+  settings: PublicSettings;
+}
+
+function ProjectWorkspaceContent({
+  projectId,
+  initialTab,
+}: {
+  projectId: string;
+  initialTab: "plan" | "design" | "tasks";
+}) {
+  const router = useRouter();
+  const { refreshProjects } = useAppShell();
+
+  const [bundle, setBundle] = useState<ProjectBundleResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [activeTab, setActiveTab] = useState<"plan" | "design" | "tasks">(
+    initialTab
+  );
+  const [mobileSplitView, setMobileSplitView] = useState<"chat" | "prd">(
+    "chat"
+  );
+
+  const [chatInput, setChatInput] = useState("");
+  const [chatMode, setChatMode] = useState<"revise_prd" | "ask_only">(
+    "revise_prd"
+  );
+  const [busyAction, setBusyAction] = useState<
+    "clarify" | "chat" | "tasks" | "design" | "rename" | null
+  >(null);
+  const [progressState, setProgressState] =
+    useState<ClientProgressState | null>(null);
+  const [isEnrichingTasks, setIsEnrichingTasks] = useState(false);
+  const [enrichProgress, setEnrichProgress] =
+    useState<ClientProgressState | null>(null);
+  const enrichInFlightRef = useRef(false);
+  const [suggestedScreens, setSuggestedScreens] = useState<string[]>([]);
+  const [selectedDesignVersions, setSelectedDesignVersions] = useState<
+    Record<string, number>
+  >({});
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [needsSimulationFallback, setNeedsSimulationFallback] = useState<
+    null | (() => void)
+  >(null);
+
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState("");
+  const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
+  const [tplTitleDraft, setTplTitleDraft] = useState("");
+  const [tplSummaryDraft, setTplSummaryDraft] = useState("");
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [savedTemplateSlug, setSavedTemplateSlug] = useState<string | null>(
+    null
+  );
+
+  const fetchBundle = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await fetch(`/api/projects/${projectId}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(err.error || "Proyek tidak ditemukan.");
+      }
+      const data = (await res.json()) as ProjectBundleResponse;
+      setBundle(data);
+      setTitleDraft(data.project.title);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error ? err.message : "Gagal memuat proyek."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [projectId]);
+
+  const runBackgroundTaskEnrichment = useCallback(async () => {
+    if (enrichInFlightRef.current) return;
+    enrichInFlightRef.current = true;
+    setIsEnrichingTasks(true);
+    setEnrichProgress({
+      step: 0,
+      total: 4,
+      label: "Memperkaya prompt detail Antigravity per fase secara paralel...",
+    });
+
+    try {
+      const enriched = await postWithProgress<ProjectBundleResponse>(
+        `/api/projects/${projectId}/tasks/enrich`,
+        {},
+        (state) => setEnrichProgress(state)
+      );
+      setBundle((prev) => {
+        if (!prev) return enriched;
+        const enrichedById = new Map(enriched.tasks.map((t) => [t.id, t]));
+        return {
+          ...prev,
+          tasks: prev.tasks.map((task) => {
+            const fresh = enrichedById.get(task.id);
+            if (!fresh) return task;
+            return {
+              ...task,
+              antigravityPrompt: fresh.antigravityPrompt,
+              recommendation: fresh.recommendation,
+              updatedAt: fresh.updatedAt,
+            };
+          }),
+        };
+      });
+    } catch {
+      // Baseline prompt is already saved; manual Pertajam Prompt remains available per task
+    } finally {
+      enrichInFlightRef.current = false;
+      setIsEnrichingTasks(false);
+      setEnrichProgress(null);
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadInitialBundle() {
+      try {
+        const res = await fetch(`/api/projects/${projectId}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          const err = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(err.error || "Proyek tidak ditemukan.");
+        }
+        const data = (await res.json()) as ProjectBundleResponse;
+        if (!cancelled) {
+          setBundle(data);
+          setTitleDraft(data.project.title);
+          setLoadError(null);
+          if (
+            data.settings?.effectiveMode === "live" &&
+            data.tasks.some((t) => t.recommendation.promptEnriched === false)
+          ) {
+            void runBackgroundTaskEnrichment();
+          }
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setLoadError(
+            err instanceof Error ? err.message : "Gagal memuat proyek."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadInitialBundle();
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, runBackgroundTaskEnrichment]);
+
+  const handleClarifySubmit = async (
+    answers: ClarifyingAnswer[],
+    extraInstruction: string,
+    useSimulation = false
+  ) => {
+    setBusyAction("clarify");
+    setProgressState({
+      step: 1,
+      total: 4,
+      label: "Menyusun Produk & Arsitektur PRD secara paralel...",
+    });
+    setActionError(null);
+    setNeedsSimulationFallback(null);
+
+    try {
+      const data = await postWithProgress<ProjectBundleResponse>(
+        `/api/projects/${projectId}/clarify`,
+        {
+          answers,
+          extraInstruction,
+          useSimulation,
+        },
+        (state) => setProgressState(state)
+      );
+      setBundle(data);
+      setMobileSplitView("prd");
+      await refreshProjects();
+    } catch (err) {
+      if (err instanceof ClientApiError) {
+        if (err.code === "API_KEY_REQUIRED") {
+          setNeedsSimulationFallback(
+            () => () => void handleClarifySubmit(answers, extraInstruction, true)
+          );
+        }
+        setActionError(err.userMessage || err.code || "Gagal menyusun PRD.");
+        return;
+      }
+      setActionError("Koneksi gagal saat menyusun PRD.");
+    } finally {
+      setBusyAction(null);
+      setProgressState(null);
+    }
+  };
+
+  const handleSendChat = async (useSimulation = false) => {
+    const trimmed = chatInput.trim();
+    if (!trimmed) return;
+    setBusyAction("chat");
+    setProgressState({
+      step: 1,
+      total: chatMode === "ask_only" ? 1 : 3,
+      label:
+        chatMode === "ask_only"
+          ? "Menjawab pertanyaan terkait PRD..."
+          : "Menganalisis bagian PRD yang terdampak revisi...",
+    });
+    setActionError(null);
+    setNeedsSimulationFallback(null);
+
+    try {
+      const data = await postWithProgress<ProjectBundleResponse>(
+        `/api/projects/${projectId}/chat`,
+        {
+          message: trimmed,
+          mode: chatMode,
+          useSimulation,
+        },
+        (state) => setProgressState(state)
+      );
+      setBundle(data);
+      setChatInput("");
+      if (chatMode === "revise_prd") {
+        setMobileSplitView("prd");
+      }
+      await refreshProjects();
+    } catch (err) {
+      if (err instanceof ClientApiError) {
+        if (err.code === "API_KEY_REQUIRED") {
+          setNeedsSimulationFallback(() => () => void handleSendChat(true));
+        }
+        setActionError(err.userMessage || err.code || "Gagal mengirim pesan.");
+        return;
+      }
+      setActionError("Koneksi gagal saat mengirim pesan.");
+    } finally {
+      setBusyAction(null);
+      setProgressState(null);
+    }
+  };
+
+  const handleGenerateTasks = async (useSimulation = false) => {
+    setBusyAction("tasks");
+    setProgressState({
+      step: 1,
+      total: 3,
+      label: "Menyusun struktur fase & prioritas Task Benchmark...",
+    });
+    setActionError(null);
+    setNeedsSimulationFallback(null);
+
+    try {
+      const data = await postWithProgress<
+        ProjectBundleResponse & { hasPendingEnrichment?: boolean }
+      >(
+        `/api/projects/${projectId}/tasks/generate`,
+        { useSimulation },
+        (state) => setProgressState(state)
+      );
+      setBundle(data);
+      setActiveTab("tasks");
+      await refreshProjects();
+      if (data.hasPendingEnrichment) {
+        void runBackgroundTaskEnrichment();
+      }
+    } catch (err) {
+      if (err instanceof ClientApiError) {
+        if (err.code === "API_KEY_REQUIRED") {
+          setNeedsSimulationFallback(
+            () => () => void handleGenerateTasks(true)
+          );
+        }
+        setActionError(
+          err.userMessage || err.code || "Gagal memecah PRD menjadi task."
+        );
+        return;
+      }
+      setActionError("Koneksi gagal saat generate task benchmark.");
+    } finally {
+      setBusyAction(null);
+      setProgressState(null);
+    }
+  };
+
+  const handleEnrichSingleTask = async (taskId: string) => {
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/tasks/${taskId}/prompt`, {
+        method: "POST",
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        task?: PlannerTask | null;
+        error?: string;
+        message?: string;
+      };
+      if (!res.ok) {
+        setActionError(
+          data.message || data.error || "Gagal mempertajam prompt task."
+        );
+        return;
+      }
+      if (data.task && bundle) {
+        setBundle((prev) =>
+          prev
+            ? {
+                ...prev,
+                tasks: prev.tasks.map((t) =>
+                  t.id === taskId ? data.task! : t
+                ),
+              }
+            : prev
+        );
+      }
+    } catch {
+      setActionError("Koneksi gagal saat mempertajam prompt task.");
+    }
+  };
+
+  const handleSaveManualPrd = async (payload: {
+    title: string;
+    sections: PrdSection[];
+    saveAsNewVersion: boolean;
+  }) => {
+    setActionError(null);
+    const res = await fetch(`/api/projects/${projectId}/prd`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setActionError(data.error || "Gagal menyimpan perubahan PRD.");
+      return;
+    }
+    setBundle(data as ProjectBundleResponse);
+    await refreshProjects();
+  };
+
+  const handleUpdateTask = async (
+    taskId: string,
+    patch: { status?: TaskStatus; notes?: string; antigravityPrompt?: string }
+  ) => {
+    const res = await fetch(`/api/tasks/${taskId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    if (!res.ok) return;
+    const data = (await res.json()) as { task: PlannerTask | null };
+    if (data.task && bundle) {
+      setBundle({
+        ...bundle,
+        tasks: bundle.tasks.map((t) => (t.id === taskId ? data.task! : t)),
+      });
+      await refreshProjects();
+    }
+  };
+
+  const handleRenameProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!titleDraft.trim()) return;
+    setBusyAction("rename");
+    try {
+      const res = await fetch(`/api/projects/${projectId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: titleDraft.trim() }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as ProjectBundleResponse;
+        setBundle(data);
+        setEditingTitle(false);
+        await refreshProjects();
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleTabKeyDown = (
+    e: React.KeyboardEvent,
+    tab: "plan" | "design" | "tasks"
+  ) => {
+    const order: Array<"plan" | "design" | "tasks"> = [
+      "plan",
+      "design",
+      "tasks",
+    ];
+    const idx = order.indexOf(tab);
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      setActiveTab(order[(idx + 1) % order.length]);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      setActiveTab(order[(idx - 1 + order.length) % order.length]);
+    }
+  };
+
+  const handleGenerateScreen = async (
+    params: {
+      screenName: string;
+      customInstruction?: string;
+      device: DesignDevice;
+      stylePreset: DesignStylePreset;
+    },
+    useSimulation = false
+  ): Promise<string | null> => {
+    setBusyAction("design");
+    setProgressState({
+      step: 1,
+      total: 2,
+      label: `Merancang UI "${params.screenName}"...`,
+    });
+    setActionError(null);
+    setNeedsSimulationFallback(null);
+
+    try {
+      const data = await postWithProgress<
+        ProjectBundleResponse & {
+          createdScreenId?: string;
+          suggestedNextScreens?: string[];
+        }
+      >(
+        `/api/projects/${projectId}/designs/generate`,
+        { ...params, useSimulation },
+        (state) => setProgressState(state)
+      );
+      setBundle(data);
+      if (Array.isArray(data.suggestedNextScreens)) {
+        setSuggestedScreens(data.suggestedNextScreens);
+      }
+      await refreshProjects();
+      return data.createdScreenId || null;
+    } catch (err) {
+      if (err instanceof ClientApiError) {
+        if (err.code === "API_KEY_REQUIRED") {
+          setNeedsSimulationFallback(
+            () => () => void handleGenerateScreen(params, true)
+          );
+        }
+        setActionError(err.userMessage || err.code || "Gagal membuat desain.");
+        return null;
+      }
+      setActionError("Koneksi gagal saat membuat desain.");
+      return null;
+    } finally {
+      setBusyAction(null);
+      setProgressState(null);
+    }
+  };
+
+  const handleReviseScreen = async (
+    params: {
+      screenId: string;
+      instruction: string;
+      device: DesignDevice;
+      stylePreset: DesignStylePreset;
+    },
+    useSimulation = false
+  ) => {
+    setBusyAction("design");
+    setProgressState({
+      step: 1,
+      total: 2,
+      label: "Memperbarui kode HTML desain...",
+    });
+    setActionError(null);
+    setNeedsSimulationFallback(null);
+
+    try {
+      const data = await postWithProgress<
+        ProjectBundleResponse & {
+          updatedVersionNumber?: number;
+          suggestedNextScreens?: string[];
+        }
+      >(
+        `/api/designs/${params.screenId}/revise`,
+        {
+          instruction: params.instruction,
+          device: params.device,
+          stylePreset: params.stylePreset,
+          useSimulation,
+        },
+        (state) => setProgressState(state)
+      );
+      setBundle(data);
+      if (typeof data.updatedVersionNumber === "number") {
+        setSelectedDesignVersions((prev) => ({
+          ...prev,
+          [params.screenId]: data.updatedVersionNumber as number,
+        }));
+      }
+      if (Array.isArray(data.suggestedNextScreens)) {
+        setSuggestedScreens(data.suggestedNextScreens);
+      }
+      await refreshProjects();
+    } catch (err) {
+      if (err instanceof ClientApiError) {
+        if (err.code === "API_KEY_REQUIRED") {
+          setNeedsSimulationFallback(
+            () => () => void handleReviseScreen(params, true)
+          );
+        }
+        setActionError(
+          err.userMessage || err.code || "Gagal merevisi desain."
+        );
+        return;
+      }
+      setActionError("Koneksi gagal saat merevisi desain.");
+    } finally {
+      setBusyAction(null);
+      setProgressState(null);
+    }
+  };
+
+  const handleDeleteScreen = async (screenId: string) => {
+    setBusyAction("design");
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/designs/${screenId}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setBundle(data as ProjectBundleResponse);
+        await refreshProjects();
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleSaveAsTemplate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingTemplate(true);
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/save-template`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: tplTitleDraft.trim() || undefined,
+          summary: tplSummaryDraft.trim() || undefined,
+        }),
+      });
+      const data = (await res.json()) as {
+        template?: { slug: string };
+        error?: string;
+      };
+      if (!res.ok || !data.template) {
+        setActionError(data.error || "Gagal menyimpan template.");
+        return;
+      }
+      setSavedTemplateSlug(data.template.slug);
+      setSaveTemplateOpen(false);
+    } catch {
+      setActionError("Koneksi gagal saat menyimpan template.");
+    } finally {
+      setSavingTemplate(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!saveTemplateOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setSaveTemplateOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [saveTemplateOpen]);
+
+  if (loading) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-4">
+        <div className="h-12 w-72 rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] animate-pulse" />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-5 h-[480px] rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] animate-pulse" />
+          <div className="lg:col-span-7 h-[480px] rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] animate-pulse" />
+        </div>
+        <p className="text-xs text-[var(--text-muted)]">
+          Memuat workspace proyek...
+        </p>
+      </div>
+    );
+  }
+
+  if (loadError || !bundle) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-16 text-center space-y-4">
+        <h1 className="text-xl font-bold text-[var(--text-primary)]">
+          Proyek tidak dapat dibuka
+        </h1>
+        <p className="text-sm text-[var(--danger)]">
+          {loadError || "Data proyek tidak tersedia."}
+        </p>
+        <div className="flex justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => void fetchBundle()}
+            className="min-h-[44px] px-4 rounded-md text-sm font-semibold border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+          >
+            Muat Ulang
+          </button>
+          <button
+            type="button"
+            onClick={() => router.push("/")}
+            className="min-h-[44px] px-4 rounded-md text-sm font-semibold bg-[var(--accent)] text-[var(--accent-fg)]"
+          >
+            Kembali ke Beranda
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const { project, messages, prdVersions, tasks, designs = [], settings } = bundle;
+  const preferredAgent = settings.preferredAgent || "Antigravity";
+  const hasPrd = prdVersions.length > 0;
+  const doneCount = tasks.filter((t) => t.status === "done").length;
+  const designVersionsQuery = Object.entries(selectedDesignVersions)
+    .map(([sId, vNum]) => `${sId}:${vNum}`)
+    .join(",");
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+      {/* Workspace Header & Tab Switcher */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[var(--border-subtle)]">
+        <div className="space-y-1 min-w-0">
+          {editingTitle ? (
+            <form
+              onSubmit={(e) => void handleRenameProject(e)}
+              className="flex flex-wrap items-center gap-2"
+            >
+              <label htmlFor="rename-project-input" className="sr-only">
+                Ubah nama proyek
+              </label>
+              <input
+                id="rename-project-input"
+                type="text"
+                value={titleDraft}
+                onChange={(e) => setTitleDraft(e.target.value)}
+                className="min-h-[40px] px-3 rounded-md text-base font-bold bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[var(--text-primary)]"
+              />
+              <button
+                type="submit"
+                disabled={busyAction === "rename"}
+                className="min-h-[40px] px-3 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)]"
+              >
+                Simpan
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingTitle(false);
+                  setTitleDraft(project.title);
+                }}
+                className="min-h-[40px] px-3 rounded-md text-xs text-[var(--text-secondary)] border border-[var(--border-subtle)]"
+              >
+                Batal
+              </button>
+            </form>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] truncate">
+                {project.title}
+              </h1>
+              <button
+                type="button"
+                onClick={() => setEditingTitle(true)}
+                className="min-h-[32px] px-2 rounded text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
+              >
+                Ubah nama
+              </button>
+              {(hasPrd || tasks.length > 0) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTplTitleDraft(project.title);
+                    setTplSummaryDraft(project.idea.slice(0, 140));
+                    setSavedTemplateSlug(null);
+                    setSaveTemplateOpen((v) => !v);
+                  }}
+                  className="min-h-[32px] px-2.5 rounded text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                >
+                  Simpan Template
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+            {project.techStackSummary && (
+              <span className="px-2 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                {project.techStackSummary}
+              </span>
+            )}
+            {project.recommendedTarget && (
+              <span>Target: {project.recommendedTarget}</span>
+            )}
+            {tasks.length > 0 && (
+              <span className="text-[var(--accent-text)] font-medium">
+                {doneCount}/{tasks.length} task selesai
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Main Workspace Tabs */}
+        <div
+          role="tablist"
+          aria-label="Tampilan workspace proyek"
+          className="inline-flex flex-wrap p-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] self-start"
+        >
+          <button
+            type="button"
+            role="tab"
+            id="tab-plan"
+            aria-selected={activeTab === "plan"}
+            aria-controls="panel-plan"
+            tabIndex={activeTab === "plan" ? 0 : -1}
+            onClick={() => setActiveTab("plan")}
+            onKeyDown={(e) => handleTabKeyDown(e, "plan")}
+            className={`min-h-[40px] px-3.5 rounded-md text-xs sm:text-sm font-semibold transition-colors ${
+              activeTab === "plan"
+                ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            Perencanaan & PRD
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-design"
+            aria-selected={activeTab === "design"}
+            aria-controls="panel-design"
+            tabIndex={activeTab === "design" ? 0 : -1}
+            onClick={() => setActiveTab("design")}
+            onKeyDown={(e) => handleTabKeyDown(e, "design")}
+            className={`min-h-[40px] px-3.5 rounded-md text-xs sm:text-sm font-semibold transition-colors ${
+              activeTab === "design"
+                ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            Desain ({designs.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-tasks"
+            aria-selected={activeTab === "tasks"}
+            aria-controls="panel-tasks"
+            tabIndex={activeTab === "tasks" ? 0 : -1}
+            onClick={() => setActiveTab("tasks")}
+            onKeyDown={(e) => handleTabKeyDown(e, "tasks")}
+            className={`min-h-[40px] px-3.5 rounded-md text-xs sm:text-sm font-semibold transition-colors ${
+              activeTab === "tasks"
+                ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            Task Benchmark ({tasks.length})
+          </button>
+        </div>
+      </div>
+
+      {/* Save as Custom Template Inline Panel */}
+      {saveTemplateOpen && (
+        <form
+          onSubmit={(e) => void handleSaveAsTemplate(e)}
+          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              Simpan Proyek ke Template Saya
+            </h2>
+            <button
+              type="button"
+              onClick={() => setSaveTemplateOpen(false)}
+              className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] min-h-[32px] px-2"
+            >
+              Tutup
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="save-tpl-title"
+                className="block text-xs font-medium text-[var(--text-secondary)] mb-1"
+              >
+                Nama Template
+              </label>
+              <input
+                id="save-tpl-title"
+                type="text"
+                value={tplTitleDraft}
+                onChange={(e) => setTplTitleDraft(e.target.value)}
+                required
+                className="w-full min-h-[38px] px-3 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="save-tpl-summary"
+                className="block text-xs font-medium text-[var(--text-secondary)] mb-1"
+              >
+                Ringkasan Singkat
+              </label>
+              <input
+                id="save-tpl-summary"
+                type="text"
+                value={tplSummaryDraft}
+                onChange={(e) => setTplSummaryDraft(e.target.value)}
+                className="w-full min-h-[38px] px-3 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="submit"
+              disabled={savingTemplate}
+              className="min-h-[38px] px-4 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60"
+            >
+              {savingTemplate ? "Menyimpan..." : "Simpan ke Template Saya"}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {savedTemplateSlug && (
+        <div
+          role="status"
+          className="rounded-lg border border-[var(--success)]/40 bg-[var(--success-soft)] px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2"
+        >
+          <span className="text-[var(--success)] font-medium">
+            Proyek berhasil disimpan ke Template Saya.
+          </span>
+          <Link
+            href={`/templates/${savedTemplateSlug}`}
+            className="font-semibold text-[var(--text-primary)] underline"
+          >
+            Lihat Template
+          </Link>
+        </div>
+      )}
+
+      {/* Action Error Alert */}
+      {actionError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-[var(--danger)] bg-[var(--danger-soft)] p-3.5 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <span className="text-[var(--danger)] font-medium">{actionError}</span>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {needsSimulationFallback && (
+              <>
+                <Link
+                  href="/settings"
+                  className="inline-flex items-center min-h-[38px] px-3 rounded-md text-xs font-semibold bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)]"
+                >
+                  Atur API Key
+                </Link>
+                <button
+                  type="button"
+                  onClick={needsSimulationFallback}
+                  className="min-h-[38px] px-3 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)]"
+                >
+                  Gunakan Mode Template
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setActionError(null);
+                setNeedsSimulationFallback(null);
+              }}
+              className="min-h-[38px] px-2.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Tab Panel 1: Split-Pane Chat & PRD */}
+      <div
+        role="tabpanel"
+        id="panel-plan"
+        aria-labelledby="tab-plan"
+        hidden={activeTab !== "plan"}
+      >
+        {/* Mobile/Tablet Split-Pane Switcher */}
+        <div className="lg:hidden flex items-center gap-2 mb-3">
+          <button
+            type="button"
+            onClick={() => setMobileSplitView("chat")}
+            aria-pressed={mobileSplitView === "chat"}
+            className={`flex-1 min-h-[42px] rounded-md text-xs font-semibold border ${
+              mobileSplitView === "chat"
+                ? "border-[var(--accent-text)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+            }`}
+          >
+            Percakapan & Q&A
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileSplitView("prd")}
+            aria-pressed={mobileSplitView === "prd"}
+            className={`flex-1 min-h-[42px] rounded-md text-xs font-semibold border ${
+              mobileSplitView === "prd"
+                ? "border-[var(--accent-text)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+            }`}
+          >
+            Dokumen PRD {hasPrd ? `(v${prdVersions[0].versionNumber})` : ""}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Left Pane: Conversation & Clarifying Q&A */}
+          <section
+            aria-label="Percakapan perencanaan"
+            className={`lg:col-span-5 flex flex-col rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:sticky lg:top-18 lg:max-h-[calc(100vh-6rem)] ${
+              mobileSplitView === "chat" ? "flex" : "hidden lg:flex"
+            }`}
+          >
+            <div className="px-4 py-3 border-b border-[var(--border-subtle)] flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                Percakapan Brainstorming
+              </h2>
+              <span className="text-xs text-[var(--text-muted)]">
+                {messages.length} pesan
+              </span>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-4 max-h-[560px] lg:max-h-none">
+              {messages.map((msg) => {
+                const isUser = msg.role === "user";
+                return (
+                  <div
+                    key={msg.id}
+                    className={`space-y-1.5 ${
+                      isUser ? "pl-6" : "pr-2"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 text-[11px] font-medium text-[var(--text-muted)]">
+                      <span>{isUser ? "Kamu" : "AI-Planner"}</span>
+                      {msg.metadata.simulated && (
+                        <span className="px-1.5 py-0.5 rounded bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] text-[10px]">
+                          Mode Template
+                        </span>
+                      )}
+                      {msg.metadata.versionNumber && (
+                        <span className="text-[var(--accent-text)] font-semibold">
+                          PRD v{msg.metadata.versionNumber}
+                        </span>
+                      )}
+                    </div>
+
+                    <div
+                      className={`rounded-lg px-3.5 py-2.5 text-sm whitespace-pre-wrap leading-relaxed ${
+                        isUser
+                          ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)] border border-[var(--border-subtle)]"
+                          : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] border border-[var(--border-subtle)]"
+                      }`}
+                    >
+                      {msg.content}
+
+                      {msg.kind === "clarifying_questions" &&
+                        msg.metadata.questions &&
+                        msg.metadata.questions.length > 0 && (
+                          <ClarifyingCard
+                            questions={msg.metadata.questions}
+                            disabled={busyAction !== null}
+                            hasPrdAlready={hasPrd}
+                            onSubmit={(answers, extra) =>
+                              void handleClarifySubmit(answers, extra)
+                            }
+                          />
+                        )}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {busyAction === "clarify" || busyAction === "chat" ? (
+                <ProgressBanner
+                  progress={progressState}
+                  fallbackLabel={
+                    busyAction === "clarify"
+                      ? "Menyusun PRD 7 bagian secara paralel..."
+                      : "Memproses pembaruan PRD..."
+                  }
+                  compact
+                />
+              ) : null}
+            </div>
+
+            {/* Chat Input Footer */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleSendChat(false);
+              }}
+              className="p-3 border-t border-[var(--border-subtle)] space-y-2.5 bg-[var(--bg-surface)] rounded-b-lg"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <label className="inline-flex items-center gap-2 text-[var(--text-secondary)]">
+                  <input
+                    type="checkbox"
+                    checked={chatMode === "revise_prd"}
+                    onChange={(e) =>
+                      setChatMode(
+                        e.target.checked ? "revise_prd" : "ask_only"
+                      )
+                    }
+                    className="w-4 h-4 accent-[var(--accent)]"
+                  />
+                  <span>Perbarui PRD otomatis</span>
+                </label>
+              </div>
+
+              <div className="flex items-end gap-2">
+                <div className="flex-1">
+                  <label htmlFor="workspace-chat-input" className="sr-only">
+                    Tulis revisi atau pertanyaan tentang proyek
+                  </label>
+                  <textarea
+                    id="workspace-chat-input"
+                    rows={2}
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    disabled={busyAction !== null}
+                    placeholder={
+                      hasPrd
+                        ? "Minta revisi PRD (misal: tambah fitur cetak struk PDF)..."
+                        : "Tulis catatan tambahan atau pertanyaan..."
+                    }
+                    className="w-full px-3 py-2 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[var(--border-strong)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] resize-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={busyAction !== null || !chatInput.trim()}
+                  className="min-h-[44px] px-4 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50 shrink-0"
+                >
+                  Kirim
+                </button>
+              </div>
+            </form>
+          </section>
+
+          {/* Right Pane: PRD Document */}
+          <section
+            aria-label="Dokumen PRD"
+            className={`lg:col-span-7 min-w-0 ${
+              mobileSplitView === "prd" ? "block" : "hidden lg:block"
+            }`}
+          >
+            <PrdDocumentPane
+              projectId={project.id}
+              projectTitle={project.title}
+              prdVersions={prdVersions}
+              designVersionsQuery={designVersionsQuery}
+              hasTasks={tasks.length > 0}
+              isGeneratingTasks={busyAction === "tasks"}
+              isGeneratingPrd={busyAction === "clarify" || busyAction === "chat"}
+              progress={
+                busyAction === "clarify" ||
+                busyAction === "chat" ||
+                busyAction === "tasks"
+                  ? progressState
+                  : null
+              }
+              onGenerateTasks={() => void handleGenerateTasks(false)}
+              onSaveManualPrd={handleSaveManualPrd}
+              onSkipToGeneratePrd={() => void handleClarifySubmit([], "", false)}
+            />
+          </section>
+        </div>
+      </div>
+
+      {/* Tab Panel 2: Desain Prototype Canvas */}
+      <div
+        role="tabpanel"
+        id="panel-design"
+        aria-labelledby="tab-design"
+        hidden={activeTab !== "design"}
+      >
+        <DesignCanvasPane
+          project={project}
+          designs={designs}
+          suggestedScreens={suggestedScreens}
+          selectedDesignVersions={selectedDesignVersions}
+          onSelectDesignVersion={(screenId, versionNumber) =>
+            setSelectedDesignVersions((prev) => ({
+              ...prev,
+              [screenId]: versionNumber,
+            }))
+          }
+          preferredAgent={preferredAgent}
+          hasPrd={hasPrd}
+          isBusy={busyAction === "design"}
+          progress={busyAction === "design" ? progressState : null}
+          onGenerateScreen={(p) => handleGenerateScreen(p, false)}
+          onReviseScreen={(p) => handleReviseScreen(p, false)}
+          onDeleteScreen={handleDeleteScreen}
+        />
+      </div>
+
+      {/* Tab Panel 3: Task Benchmark & Model Recommendations */}
+      <div
+        role="tabpanel"
+        id="panel-tasks"
+        aria-labelledby="tab-tasks"
+        hidden={activeTab !== "tasks"}
+      >
+        <TaskBenchmarkPane
+          project={project}
+          latestPrd={prdVersions[0]}
+          designVersionsQuery={designVersionsQuery}
+          tasks={tasks}
+          preferredAgent={preferredAgent}
+          hasPrd={hasPrd}
+          isGenerating={busyAction === "tasks"}
+          generationProgress={busyAction === "tasks" ? progressState : null}
+          isEnriching={isEnrichingTasks}
+          enrichProgress={enrichProgress}
+          onGenerateTasks={() => void handleGenerateTasks(false)}
+          onEnrichSingleTask={handleEnrichSingleTask}
+          onUpdateTask={handleUpdateTask}
+        />
+      </div>
+    </div>
+  );
+}
+
+function WorkspaceFallback() {
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-4">
+      <div className="h-12 w-72 rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] animate-pulse" />
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-5 h-[480px] rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] animate-pulse" />
+        <div className="lg:col-span-7 h-[480px] rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] animate-pulse" />
+      </div>
+      <p className="text-xs text-[var(--text-muted)]">
+        Memuat workspace proyek...
+      </p>
+    </div>
+  );
+}
+
+function ProjectWorkspaceRoute() {
+  const params = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const initialTab: "plan" | "design" | "tasks" =
+    tabParam === "design"
+      ? "design"
+      : tabParam === "tasks"
+      ? "tasks"
+      : "plan";
+
+  return (
+    <ProjectWorkspaceContent
+      key={params.id}
+      projectId={params.id}
+      initialTab={initialTab}
+    />
+  );
+}
+
+export default function ProjectWorkspacePage() {
+  return (
+    <Suspense fallback={<WorkspaceFallback />}>
+      <ProjectWorkspaceRoute />
+    </Suspense>
+  );
+}
