@@ -1,36 +1,78 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AI-Planner
 
-## Getting Started
+Workbench perencanaan produk berbahasa Indonesia untuk membantu alur **vibe coding** dari ide mentah sampai siap dieksekusi di coding agent (khususnya **Antigravity**).
 
-First, run the development server:
+## Fitur Utama
+
+1. **Brainstorming & PRD Berversi (Fase 1)**
+   - Mode **Q&A dulu** (3 pertanyaan klarifikasi spesifik domain) atau **Langsung PRD**.
+   - PRD terstruktur 7 bagian (`Overview`, `Requirements`, `Core Features`, `User Flow`, `Architecture`, `Database Schema`, `Tech Stack`).
+   - Revisi lewat chat dengan riwayat versi (`Versi 1`, `Versi 2`, dst.) plus editor manual.
+   - **Task Benchmark & Rekomendasi Model:** pemecahan PRD menjadi fase & task atomik (`low` / `medium` / `high`) lengkap dengan rekomendasi tier model Antigravity (`fast`, `balanced`, `reasoning`, `frontend`), prompt siap paste per task, tampilan Daftar & Kanban, serta tombol **Pertajam Prompt**.
+
+2. **Prototipe Desain UI Interaktif (Fase 2)**
+   - Generate prototipe HTML5 + Tailwind CSS + JavaScript interaktif per layar (`Beranda`, `Detail`, dll.) langsung dari PRD atau dari composer Beranda.
+   - Iterasi multi-versi per layar, switcher viewport **HP (390px)** & **Desktop (1280px)**, zoom preview, tab inspect kode **HTML**, unduh `.html`, dan salin **Prompt UI-to-Code**.
+   - Preview terisolasi (`sandbox="allow-scripts allow-forms"`) dengan guard navigasi & polyfill in-memory `localStorage` / `sessionStorage`.
+
+3. **Starter Templates Hub & Template Saya (Fase 3)**
+   - Katalog 5 starter template bawaan (`Next.js Fullstack Starter`, `Aplikasi Kasir / POS UMKM`, `Event & Booking App`, `SaaS Admin Dashboard`, `Monorepo API + Web`) di `/templates` & `/templates/[slug]`.
+   - Clone template langsung menjadi proyek baru di Planner (`Gunakan di Planner`), salin prompt install, serta simpan proyek milik sendiri ke **Template Saya** (`Simpan Template`).
+
+4. **Engine LLM Modular & BYOK**
+   - Mendukung **Google Gemini API** (default), **OpenRouter**, **Groq**, **OpenAI**, **Ollama (Lokal)**, dan endpoint kompatibel OpenAI custom, plus **Mode Template** (offline/statis tanpa API key).
+   - **Parallel Split PRD**, **Partial Patch Revisi PRD**, output HTML Desain non-JSON (`<<<META>>>` + `<<<HTML>>>`), **Two-Stage Task Benchmark** paralel, kontrol `thinkingConfig`, dan progres live **SSE**.
+   - **Export Bundle ZIP** berisi `PRD.md`, `TASKS.md`, `ANTIGRAVITY_START_PROMPT.md`, folder `prompts/`, dan folder `designs/` sesuai versi aktif yang dipilih.
+
+## Tech Stack
+
+- **Framework:** Next.js `16.5.0` (App Router, `cacheComponents: true`) + React `19.3.1` + TypeScript
+- **Styling:** Tailwind CSS `4.3.3` + tema Terang / Gelap
+- **Database:** SQLite lokal (`better-sqlite3`) + Drizzle ORM (`0.45.4`) di `./data/ai-planner.db`
+- **Utilities:** `jszip`, `react-markdown`, `remark-gfm`
+
+## Setup & Menjalankan Secara Lokal
+
+### Prasyarat
+- Node.js 20+ dan npm
+
+### Langkah Instalasi
+
+```bash
+npm install
+```
+
+Opsional: salin `.env.example` menjadi `.env.local` jika ingin menyediakan API key fallback lewat environment variable (tanpa ini pun API key tetap bisa langsung diisi di halaman `/settings` melalui browser dan tersimpan di SQLite lokal).
+
+```bash
+cp .env.example .env.local
+```
+
+Jalankan server development:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Buka `http://localhost:3000`. Database SQLite (`data/ai-planner.db`) beserta seluruh tabel akan dibuat otomatis saat aplikasi pertama kali diakses.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+> **Catatan API Key:** Untuk mulai cepat dan gratis, pilih **Google Gemini API** di menu `Settings`, pasang API key dari Google AI Studio, lalu gunakan `gemini-3.5-flash` (kualitas seimbang) atau `gemini-3.5-flash-lite` (cepat & hemat kuota). Jika tidak mengisi API key, aktifkan **Mode Template** atau **Otomatis**.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Perintah Verifikasi
 
-## Learn More
+```bash
+npx next typegen
+npx tsc --noEmit
+npm run lint
+npm run build
+```
 
-To learn more about Next.js, take a look at the following resources:
+## Panduan Kolaborasi Git (Untuk Tim & AI Baru)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Branch **`main`**: kode stabil (siap pakai / build bersih). Hindari push perubahan mentah langsung ke `main`.
+- Branch **`dev`**: branch integrasi harian sebelum digabung ke `main`.
+- Setiap menambah fitur atau memperbaiki bug:
+  1. Tarik update terbaru dari `dev` (atau `main`).
+  2. Buat branch baru yang deskriptif, misalnya `feat/revisi-desain-sidebar` atau `fix/export-zip-bug`.
+  3. Uji dengan `npx next typegen`, `npx tsc --noEmit`, `npm run lint`, dan `npm run build` sebelum membuat Pull Request ke `dev` / `main`.
+- **File onboarding konteks:** Baca [`AGENTS.md`](./AGENTS.md) (aturan Next.js 16.5) dan [`docs/HANDOFF.md`](./docs/HANDOFF.md) untuk peta arsitektur lengkap agar kolaborator maupun sesi AI baru langsung paham struktur proyek.
