@@ -295,17 +295,8 @@ export function saveProjectAsCustomTemplate(params: {
         .filter(Boolean)
     : ["Next.js", "TypeScript", "Tailwind CSS"];
 
-  const baseSlug = slugifyFilename(cleanTitle);
-  const existingSameSlug = db
-    .select({ id: customTemplates.id })
-    .from(customTemplates)
-    .where(eq(customTemplates.slug, baseSlug))
-    .get();
-  const builtInConflict = BUILTIN_TEMPLATES.some((t) => t.slug === baseSlug);
-  const uniqueSlug =
-    existingSameSlug || builtInConflict
-      ? `${baseSlug}-${Date.now().toString(36).slice(-4)}`
-      : baseSlug;
+  const baseSlug = slugifyFilename(cleanTitle) || "blueprint";
+  const uniqueSlug = resolveUniqueCustomSlug(cleanTitle);
 
   const folderTree = `${baseSlug}/
 ├── src/
@@ -413,15 +404,22 @@ export function buildBlueprintExportPayload(
 function resolveUniqueCustomSlug(baseTitle: string): string {
   const db = getDb();
   const baseSlug = slugifyFilename(baseTitle) || "blueprint";
-  const existingSameSlug = db
-    .select({ id: customTemplates.id })
-    .from(customTemplates)
-    .where(eq(customTemplates.slug, baseSlug))
-    .get();
-  const builtInConflict = BUILTIN_TEMPLATES.some((t) => t.slug === baseSlug);
-  return existingSameSlug || builtInConflict
-    ? `${baseSlug}-${Date.now().toString(36).slice(-4)}`
-    : baseSlug;
+  let candidate = baseSlug;
+
+  for (let i = 0; i < 8; i++) {
+    const existingSameSlug = db
+      .select({ id: customTemplates.id })
+      .from(customTemplates)
+      .where(eq(customTemplates.slug, candidate))
+      .get();
+    const builtInConflict = BUILTIN_TEMPLATES.some((t) => t.slug === candidate);
+    if (!existingSameSlug && !builtInConflict) {
+      return candidate;
+    }
+    candidate = `${baseSlug}-${crypto.randomBytes(2).toString("hex")}`;
+  }
+
+  return `${baseSlug}-${crypto.randomBytes(4).toString("hex")}`;
 }
 
 function clampText(value: unknown, maxLen: number): string {

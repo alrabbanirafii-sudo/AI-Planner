@@ -142,11 +142,13 @@ export default function TemplatesHubPage() {
   const handleFileImportChange = async (
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
     setImportError(null);
     if (file.size > 512_000) {
       setImportError("Ukuran file melebihi batas 500 KB.");
+      input.value = "";
       return;
     }
     try {
@@ -154,6 +156,8 @@ export default function TemplatesHubPage() {
       setImportJson(text);
     } catch {
       setImportError("Gagal membaca file JSON.");
+    } finally {
+      input.value = "";
     }
   };
 

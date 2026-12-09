@@ -7,6 +7,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useAppShell } from "@/components/AppShell";
 import { CopyButton } from "@/components/CopyButton";
+import { MermaidDiagram } from "@/components/MermaidDiagram";
 import type { StarterTemplate } from "@/types/planner";
 
 function TemplateDetailContent({ slug }: { slug: string }) {
@@ -229,7 +230,7 @@ function TemplateDetailContent({ slug }: { slug: string }) {
       <div
         role="tablist"
         aria-label="Detail blueprint"
-        className="inline-flex flex-wrap p-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]"
+        className="flex flex-nowrap overflow-x-auto max-w-full w-fit p-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]"
       >
         <button
           type="button"
@@ -450,12 +451,11 @@ function TemplateDetailContent({ slug }: { slug: string }) {
       </div>
 
       {/* Panel 4: Flow & Design Spec */}
-      {hasExtraContext && (
+      {hasExtraContext && activeTab === "context" && (
         <div
           role="tabpanel"
           id="tpl-panel-context"
           aria-labelledby="tpl-tab-context"
-          hidden={activeTab !== "context"}
           className="space-y-5"
         >
           {template.flow && (
@@ -477,26 +477,64 @@ function TemplateDetailContent({ slug }: { slug: string }) {
               </div>
 
               {template.flow.userFlowMermaid && (
-                <div className="space-y-1.5">
-                  <div className="text-xs font-semibold text-[var(--text-secondary)]">
-                    User Flow (Mermaid)
-                  </div>
-                  <pre className="p-3.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-secondary)] overflow-x-auto">
-                    {template.flow.userFlowMermaid}
-                  </pre>
-                </div>
+                <MermaidDiagram
+                  title="User Flow & Navigasi Layar (flowchart TD)"
+                  code={template.flow.userFlowMermaid}
+                />
               )}
 
               {template.flow.erdMermaid && (
-                <div className="space-y-1.5">
-                  <div className="text-xs font-semibold text-[var(--text-secondary)]">
-                    Database ERD (Mermaid)
+                <MermaidDiagram
+                  title="Database / Data Store ERD (erDiagram)"
+                  code={template.flow.erdMermaid}
+                />
+              )}
+
+              {template.flow.routeMapMarkdown && (
+                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 space-y-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                    Peta Rute & Halaman
+                  </h3>
+                  <div className="prd-prose min-w-0">
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm]}
+                      components={{
+                        table: ({ children, ...props }) => (
+                          <div className="w-full overflow-x-auto my-2 rounded-md border border-[var(--border-subtle)]">
+                            <table {...props} className="!my-0 !border-0">
+                              {children}
+                            </table>
+                          </div>
+                        ),
+                      }}
+                    >
+                      {template.flow.routeMapMarkdown}
+                    </ReactMarkdown>
                   </div>
-                  <pre className="p-3.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-secondary)] overflow-x-auto">
-                    {template.flow.erdMermaid}
-                  </pre>
                 </div>
               )}
+
+              {!template.flow.userFlowMermaid &&
+                !template.flow.erdMermaid &&
+                !template.flow.routeMapMarkdown &&
+                template.flow.markdown && (
+                  <div className="prd-prose min-w-0">
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm]}
+                      components={{
+                        table: ({ children, ...props }) => (
+                          <div className="w-full overflow-x-auto my-2 rounded-md border border-[var(--border-subtle)]">
+                            <table {...props} className="!my-0 !border-0">
+                              {children}
+                            </table>
+                          </div>
+                        ),
+                      }}
+                    >
+                      {template.flow.markdown}
+                    </ReactMarkdown>
+                  </div>
+                )}
             </div>
           )}
 
