@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { projects, tasks } from "@/db/schema";
 import { serializeTask } from "@/lib/serializers";
+import { assertMaxLength } from "@/lib/security";
 import type { TaskStatus } from "@/types/planner";
 
 function syncProjectProgressStatus(projectId: string) {
@@ -66,6 +67,13 @@ export async function PATCH(
         { error: "Task tidak ditemukan." },
         { status: 404 }
       );
+    }
+
+    if (typeof body.notes === "string") {
+      assertMaxLength(body.notes, 4000, "Catatan task");
+    }
+    if (typeof body.antigravityPrompt === "string") {
+      assertMaxLength(body.antigravityPrompt, 16000, "Prompt task");
     }
 
     const nextStatus: TaskStatus =

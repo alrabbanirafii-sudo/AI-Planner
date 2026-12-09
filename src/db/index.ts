@@ -3,6 +3,7 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { eq } from "drizzle-orm";
+import { decryptSecret, encryptSecret, isEncryptedSecret } from "@/lib/crypto";
 import * as schema from "./schema";
 
 const DATA_DIR = path.join(process.cwd(), "data");
@@ -21,6 +22,7 @@ function ensureSchema(sqlite: Database.Database) {
 
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("foreign_keys = ON");
+  sqlite.pragma("busy_timeout = 5000");
 
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS settings (
@@ -37,6 +39,7 @@ function ensureSchema(sqlite: Database.Database) {
 
     CREATE TABLE IF NOT EXISTS projects (
       id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL DEFAULT 'local',
       title TEXT NOT NULL,
       idea TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'clarifying',
@@ -111,6 +114,7 @@ function ensureSchema(sqlite: Database.Database) {
 
     CREATE TABLE IF NOT EXISTS custom_templates (
       id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL DEFAULT 'local',
       slug TEXT NOT NULL,
       title TEXT NOT NULL,
       summary TEXT NOT NULL,
@@ -138,6 +142,24 @@ function ensureSchema(sqlite: Database.Database) {
   if (!settingsCols.some((c) => c.name === "execution_mode")) {
     sqlite.exec(
       "ALTER TABLE settings ADD COLUMN execution_mode TEXT NOT NULL DEFAULT 'auto';"
+    );
+  }
+
+  const projectCols = sqlite
+    .prepare("PRAGMA table_info(projects)")
+    .all() as Array<{ name: string }>;
+  if (!projectCols.some((c) => c.name === "user_id")) {
+    sqlite.exec(
+      "ALTER TABLE projects ADD COLUMN user_id TEXT NOT NULL DEFAULT 'local';"
+    );
+  }
+
+  const templateCols = sqlite
+    .prepare("PRAGMA table_info(custom_templates)")
+    .all() as Array<{ name: string }>;
+  if (!templateCols.some((c) => c.name === "user_id")) {
+    sqlite.exec(
+      "ALTER TABLE custom_templates ADD COLUMN user_id TEXT NOT NULL DEFAULT 'local';"
     );
   }
 
@@ -171,7 +193,17 @@ export function getOrCreateSettings() {
     .get();
 
   if (existing) {
-    return existing;
+    if (existing.apiKey.trim() && !isEncryptedSecret(existing.apiKey)) {
+      const encrypted = encryptSecret(existing.apiKey);
+      db.update(schema.settings)
+        .set({ apiKey: encrypted })
+        .where(eq(schema.settings.id, "default"))
+        .run();
+    }
+    return {
+      ...existing,
+      apiKey: decryptSecret(existing.apiKey),
+    };
   }
 
   const now = Date.now();

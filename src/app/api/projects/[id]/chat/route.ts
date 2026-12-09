@@ -7,6 +7,7 @@ import { generateParallelPrd, revisePrdWithPatch } from "@/lib/prd-engine";
 import { saveNewPrdVersion } from "@/lib/prd-normalizer";
 import { loadProjectBundle } from "@/lib/project-loader";
 import { safeJsonParse } from "@/lib/serializers";
+import { assertMaxLength } from "@/lib/security";
 import { simulatePrdGeneration } from "@/lib/simulation";
 import {
   ApiActionError,
@@ -26,10 +27,18 @@ export async function POST(
     useSimulation?: boolean;
   };
 
-  return createSseOrJsonResponse(request, async (report) => {
+  return createSseOrJsonResponse(request, async (report, signal) => {
     const userText = body.message?.trim() || "";
     if (!userText) {
       throw new ApiActionError("Pesan tidak boleh kosong.", 400);
+    }
+    try {
+      assertMaxLength(userText, 8000, "Pesan");
+    } catch (err) {
+      throw new ApiActionError(
+        err instanceof Error ? err.message : "Pesan terlalu panjang.",
+        400
+      );
     }
 
     const db = getDb();
@@ -80,6 +89,7 @@ export async function POST(
             userPrompt: `Proyek: ${project.title}\n\nPRD Saat Ini:\n${latestPrd.markdown}\n\nPertanyaan User:\n${userText}`,
             thinkingLevel: "low",
             maxTokens: 4096,
+            signal,
           });
 
       db.insert(messages)

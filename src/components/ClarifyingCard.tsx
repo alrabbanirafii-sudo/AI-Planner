@@ -150,7 +150,7 @@ export function ClarifyingCard({
                 disabled={disabled}
                 onClick={() => toggleOption(currentQ, opt.label)}
                 aria-pressed={active}
-                className={`w-full text-left px-3 py-2.5 min-h-[44px] rounded-md border transition-colors flex items-start gap-2.5 ${
+                className={`w-full text-left px-3 py-2 min-h-[40px] rounded-md border transition-colors flex items-start gap-2.5 ${
                   active
                     ? "border-[var(--accent-text)] bg-[var(--accent-soft)] text-[var(--text-primary)]"
                     : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
@@ -213,7 +213,7 @@ export function ClarifyingCard({
       </fieldset>
 
       {/* Stepper Footer */}
-      <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
+      <div className="sticky bottom-0 bg-[var(--bg-canvas)] flex items-center justify-between gap-2 pt-2 pb-1 border-t border-[var(--border-subtle)]">
         <div>
           {safeIndex > 0 && (
             <button

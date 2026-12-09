@@ -324,7 +324,7 @@ export async function generateParallelPrd(params: {
     summary: partA.meta.summary?.trim() || "Draft awal PRD 7 bagian (Versi 1)",
     assistantReply:
       partA.meta.assistantReply?.trim() ||
-      "PRD 7 bagian sudah tersusun di panel kanan berdasarkan arahanmu.",
+      "PRD 7 bagian sudah tersusun di panel/tab Dokumen PRD berdasarkan arahanmu.",
     sections: mergedSections,
   };
 }

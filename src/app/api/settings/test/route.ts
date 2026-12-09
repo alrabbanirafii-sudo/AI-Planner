@@ -6,6 +6,7 @@ import {
   testProviderConnection,
 } from "@/lib/llm";
 import { PROVIDER_PRESETS } from "@/lib/providers";
+import { validateProviderBaseUrl } from "@/lib/security";
 
 export async function POST(request: Request) {
   try {
@@ -28,6 +29,23 @@ export async function POST(request: Request) {
       apiKey: body.apiKey?.trim() || current.apiKey,
       baseUrl: body.baseUrl?.trim() || current.baseUrl,
     });
+
+    try {
+      effective.baseUrl = validateProviderBaseUrl(
+        effective.baseUrl,
+        effective.provider
+      );
+    } catch (validationErr) {
+      return NextResponse.json(
+        {
+          error:
+            validationErr instanceof Error
+              ? validationErr.message
+              : "Base URL tidak valid.",
+        },
+        { status: 400 }
+      );
+    }
 
     const result = await testProviderConnection(effective);
     return NextResponse.json({

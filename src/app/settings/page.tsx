@@ -405,7 +405,7 @@ function SettingsForm({
               id="settings-agent"
               value={preferredAgent}
               onChange={(e) => setPreferredAgent(e.target.value)}
-              className="w-full min-h-[42px] px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+              className="w-full py-2.5 px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
             >
               {AGENT_OPTIONS.map((agent) => (
                 <option key={agent} value={agent}>

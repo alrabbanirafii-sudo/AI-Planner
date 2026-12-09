@@ -35,6 +35,15 @@ function stripOuterCodeFences(raw: string): string {
   return cleaned.trim();
 }
 
+function normalizeGeneratedHtml(raw: string): string {
+  const cleaned = stripOuterCodeFences(raw);
+  const firstCloseIdx = cleaned.toLowerCase().indexOf("</html>");
+  if (firstCloseIdx !== -1) {
+    return cleaned.slice(0, firstCloseIdx + "</html>".length).trim();
+  }
+  return cleaned;
+}
+
 function parseMetaBlock(
   metaPart: string,
   fallback: {
@@ -81,7 +90,7 @@ export function parseDesignOutput(
 
   if (htmlMarkerMatch && htmlMarkerMatch.index !== undefined) {
     const metaPart = trimmed.slice(0, htmlMarkerMatch.index);
-    const htmlPart = stripOuterCodeFences(
+    const htmlPart = normalizeGeneratedHtml(
       trimmed.slice(htmlMarkerMatch.index + htmlMarkerMatch[0].length)
     );
     const meta = parseMetaBlock(metaPart, fallback);
@@ -101,12 +110,7 @@ export function parseDesignOutput(
   const docStartMatch = trimmed.match(/<!doctype\s+html|<html[\s>]/i);
   if (docStartMatch && docStartMatch.index !== undefined) {
     const metaPart = trimmed.slice(0, docStartMatch.index);
-    let htmlPart = trimmed.slice(docStartMatch.index);
-    const endHtmlIdx = htmlPart.toLowerCase().lastIndexOf("</html>");
-    if (endHtmlIdx !== -1) {
-      htmlPart = htmlPart.slice(0, endHtmlIdx + "</html>".length);
-    }
-    htmlPart = stripOuterCodeFences(htmlPart);
+    const htmlPart = normalizeGeneratedHtml(trimmed.slice(docStartMatch.index));
     const meta = parseMetaBlock(metaPart, fallback);
     if (htmlPart.length >= 20) {
       return {
@@ -129,7 +133,7 @@ export function parseDesignOutput(
               .map((s) => String(s).trim())
               .filter(Boolean)
           : [],
-        html: stripOuterCodeFences(legacyJson.html),
+        html: normalizeGeneratedHtml(legacyJson.html),
       };
     }
   } catch {

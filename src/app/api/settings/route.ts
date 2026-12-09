@@ -2,7 +2,9 @@ import { connection, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb, getOrCreateSettings } from "@/db";
 import { settings } from "@/db/schema";
+import { encryptSecret } from "@/lib/crypto";
 import { PROVIDER_PRESETS } from "@/lib/providers";
+import { validateProviderBaseUrl } from "@/lib/security";
 import { serializeSettings } from "@/lib/serializers";
 import type { ExecutionMode, ProviderId, ThemeMode } from "@/types/planner";
 
@@ -50,12 +52,16 @@ export async function PUT(request: Request) {
       nextApiKey = body.apiKey.trim();
     }
 
-    const nextBaseUrl =
+    const rawBaseUrl =
       typeof body.baseUrl === "string"
         ? body.baseUrl.trim()
         : nextProvider !== current.provider
         ? preset.defaultBaseUrl
         : current.baseUrl;
+
+    const nextBaseUrl = rawBaseUrl
+      ? validateProviderBaseUrl(rawBaseUrl, nextProvider)
+      : "";
 
     const nextTheme: ThemeMode =
       body.theme === "light" || body.theme === "dark"
@@ -79,7 +85,7 @@ export async function PUT(request: Request) {
       .set({
         provider: nextProvider,
         model: nextModel,
-        apiKey: nextApiKey,
+        apiKey: encryptSecret(nextApiKey),
         baseUrl: nextBaseUrl,
         theme: nextTheme,
         preferredAgent: nextAgent,

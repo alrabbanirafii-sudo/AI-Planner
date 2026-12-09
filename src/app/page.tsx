@@ -274,7 +274,7 @@ export default function HomePage() {
                     onChange={(e) =>
                       setStylePreset(e.target.value as DesignStylePreset)
                     }
-                    className="min-h-[38px] px-2.5 rounded-md text-xs font-medium bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                    className="py-2.5 px-2.5 rounded-md text-xs font-medium bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
                   >
                     <option value="auto">Gaya: Otomatis</option>
                     <option value="clean">Gaya: Clean Minimal</option>

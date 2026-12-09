@@ -14,6 +14,7 @@ export const settings = sqliteTable("settings", {
 
 export const projects = sqliteTable("projects", {
   id: text("id").primaryKey(),
+  userId: text("user_id").notNull().default("local"),
   title: text("title").notNull(),
   idea: text("idea").notNull(),
   status: text("status").notNull().default("clarifying"),
@@ -72,6 +73,7 @@ export const tasks = sqliteTable("tasks", {
 
 export const customTemplates = sqliteTable("custom_templates", {
   id: text("id").primaryKey(),
+  userId: text("user_id").notNull().default("local"),
   slug: text("slug").notNull(),
   title: text("title").notNull(),
   summary: text("summary").notNull(),

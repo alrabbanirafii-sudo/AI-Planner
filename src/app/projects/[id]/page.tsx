@@ -9,6 +9,8 @@ import React, {
 } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { useAppShell } from "@/components/AppShell";
 import { ClarifyingCard } from "@/components/ClarifyingCard";
 import { DesignCanvasPane } from "@/components/DesignCanvasPane";
@@ -764,7 +766,7 @@ function ProjectWorkspaceContent({
         <div
           role="tablist"
           aria-label="Tampilan workspace proyek"
-          className="inline-flex flex-wrap p-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] self-start"
+          className="inline-flex flex-wrap sm:flex-nowrap shrink-0 p-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] self-start"
         >
           <button
             type="button"
@@ -1016,13 +1018,17 @@ function ProjectWorkspaceContent({
                     </div>
 
                     <div
-                      className={`rounded-lg px-3.5 py-2.5 text-sm whitespace-pre-wrap leading-relaxed ${
+                      className={`rounded-lg px-3.5 py-2.5 text-sm leading-relaxed ${
                         isUser
                           ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)] border border-[var(--border-subtle)]"
                           : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] border border-[var(--border-subtle)]"
                       }`}
                     >
-                      {msg.content}
+                      <div className="prd-prose chat-prose min-w-0">
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          {msg.content}
+                        </ReactMarkdown>
+                      </div>
 
                       {msg.kind === "clarifying_questions" &&
                         msg.metadata.questions &&
@@ -1054,58 +1060,61 @@ function ProjectWorkspaceContent({
               ) : null}
             </div>
 
-            {/* Chat Input Footer */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleSendChat(false);
-              }}
-              className="p-3 border-t border-[var(--border-subtle)] space-y-2.5 bg-[var(--bg-surface)] rounded-b-lg"
-            >
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <label className="inline-flex items-center gap-2 text-[var(--text-secondary)]">
-                  <input
-                    type="checkbox"
-                    checked={chatMode === "revise_prd"}
-                    onChange={(e) =>
-                      setChatMode(
-                        e.target.checked ? "revise_prd" : "ask_only"
-                      )
-                    }
-                    className="w-4 h-4 accent-[var(--accent)]"
-                  />
-                  <span>Perbarui PRD otomatis</span>
-                </label>
-              </div>
-
-              <div className="flex items-end gap-2">
-                <div className="flex-1">
-                  <label htmlFor="workspace-chat-input" className="sr-only">
-                    Tulis revisi atau pertanyaan tentang proyek
+            {/* Chat Input Footer (hidden while unanswered Clarifying Q&A is active for clean vertical room) */}
+            {(hasPrd ||
+              !messages.some((m) => m.kind === "clarifying_questions")) && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleSendChat(false);
+                }}
+                className="p-3 border-t border-[var(--border-subtle)] space-y-2.5 bg-[var(--bg-surface)] rounded-b-lg"
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <label className="inline-flex items-center gap-2 text-[var(--text-secondary)]">
+                    <input
+                      type="checkbox"
+                      checked={chatMode === "revise_prd"}
+                      onChange={(e) =>
+                        setChatMode(
+                          e.target.checked ? "revise_prd" : "ask_only"
+                        )
+                      }
+                      className="w-4 h-4 accent-[var(--accent)]"
+                    />
+                    <span>Perbarui PRD otomatis</span>
                   </label>
-                  <textarea
-                    id="workspace-chat-input"
-                    rows={2}
-                    value={chatInput}
-                    onChange={(e) => setChatInput(e.target.value)}
-                    disabled={busyAction !== null}
-                    placeholder={
-                      hasPrd
-                        ? "Minta revisi PRD (misal: tambah fitur cetak struk PDF)..."
-                        : "Tulis catatan tambahan atau pertanyaan..."
-                    }
-                    className="w-full px-3 py-2 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[var(--border-strong)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] resize-none"
-                  />
                 </div>
-                <button
-                  type="submit"
-                  disabled={busyAction !== null || !chatInput.trim()}
-                  className="min-h-[44px] px-4 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50 shrink-0"
-                >
-                  Kirim
-                </button>
-              </div>
-            </form>
+
+                <div className="flex items-end gap-2">
+                  <div className="flex-1">
+                    <label htmlFor="workspace-chat-input" className="sr-only">
+                      Tulis revisi atau pertanyaan tentang proyek
+                    </label>
+                    <textarea
+                      id="workspace-chat-input"
+                      rows={2}
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      disabled={busyAction !== null}
+                      placeholder={
+                        hasPrd
+                          ? "Minta revisi PRD (misal: tambah fitur cetak struk PDF)..."
+                          : "Tulis catatan tambahan atau pertanyaan..."
+                      }
+                      className="w-full px-3 py-2 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[var(--border-strong)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] resize-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={busyAction !== null || !chatInput.trim()}
+                    className="min-h-[44px] px-4 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50 shrink-0"
+                  >
+                    Kirim
+                  </button>
+                </div>
+              </form>
+            )}
           </section>
 
           {/* Right Pane: PRD Document */}
