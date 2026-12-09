@@ -102,6 +102,8 @@ export function buildClarifyingUserPrompt(idea: string): string {
 const PRD_QUALITY_RULES = `Aturan penulisan PRD wajib:
 - DILARANG menggunakan karakter em dash (—) di seluruh teks maupun tabel.
 - Hindari kalimat abstrak generik seperti "Manajemen Master Data". Gunakan istilah nyata sesuai domain user dan sertakan contoh skenario konkret khas Indonesia (format Rupiah/tanggal lokal, nama peran nyata).
+- KONSISTENSI PERSISTENSI: Pilih SATU sumber kebenaran penyimpanan data utama (client-only localStorage/IndexedDB ATAU server DB seperti SQLite/PostgreSQL). Jangan mencampur klaim "seluruh data di localStorage tanpa database" di Bagian 1-3 lalu mewajibkan SQLite/Prisma di Bagian 5-7 kecuali memang arsitektur offline-sync eksplisit.
+- KONVENSI STACK MODERN: Gunakan Next.js App Router terbaru dan Tailwind CSS v4 (tanpa file config legacy tailwind.config.js kecuali diminta). Pisahkan tegas antara Next.js Server Actions ('use server' di actions.ts) dan HTTP API Route Handlers (src/app/api/.../route.ts), jangan menyebut Server Action dengan method/URL HTTP seperti "Server Action POST /api/...".
 - Tulis Markdown langsung di bawah penanda <<<SECTION:...>>> tanpa membungkus isi dengan backtick code block dan tanpa mengulang heading ## Judul Bagian.`;
 
 export const PRD_PART_A_SYSTEM_PROMPT = `Kamu adalah Principal Product Architect berbahasa Indonesia yang menyusun Bagian Produk & Alur Pengguna (Bagian 1 sampai 4) dari dokumen PRD untuk coding agent Antigravity.
@@ -133,12 +135,12 @@ ${PRD_QUALITY_RULES}
 
 Format output WAJIB menggunakan penanda persis berikut:
 <<<SECTION:architecture>>>
-Jelaskan pola arsitektur, struktur folder/komponen utama beserta tanggung jawabnya, serta daftar endpoint API atau Server Action / service lokal sesuai kebutuhan stack user.
+Jelaskan pola arsitektur, struktur folder/komponen utama beserta tanggung jawabnya, serta daftar endpoint HTTP API Route Handlers (\`src/app/api/.../route.ts\`) ATAU fungsi Server Action (\`src/app/actions.ts\`) / localStorage service sesuai stack yang konsisten dengan Bagian 1-4 (jangan campur endpoint HTTP dengan \`'use server'\`).
 <<<SECTION:database-schema>>>
-Tampilkan setiap entitas/tabel penyimpanan data (atau model state/localStorage jika client-side) dengan subjudul ### Nama Tabel (\`nama_tabel\`) diikuti tabel Markdown berkolom: | Field | Tipe | Kegunaan |.
+Tampilkan setiap entitas/tabel penyimpanan data (atau model state/localStorage jika aplikasi client-only) dengan subjudul ### Nama Tabel (\`nama_tabel\`) diikuti tabel Markdown berkolom: | Field | Tipe | Kegunaan |.
 WAJIB sertakan subbagian ### Aturan Bisnis & Edge Cases untuk constraint penting (validasi nominal, cegah duplikasi, timezone lokal, dan penanganan error).
 <<<SECTION:tech-stack>>>
-Tampilkan tabel Markdown berkolom: | Lapisan | Teknologi | Alasan |.
+Tampilkan tabel Markdown berkolom: | Lapisan | Teknologi | Alasan | yang 100% selaras dengan pilihan persistensi di atas (client-only vs fullstack DB).
 Sertakan subbagian ### Catatan Implementasi khusus domain (misal format input lokal, helper pure function, atau struktur penyimpanan).`;
 
 export const PRD_REVISION_PATCH_SYSTEM_PROMPT = `Kamu adalah Principal Product & Software Architect berbahasa Indonesia yang memperbarui dokumen PRD berdasarkan permintaan perubahan user.
@@ -230,6 +232,7 @@ Aturan output:
 - TAHAP 1 INI HANYA MEMBUAT RENCANA TASK TERSTRUKTUR (jangan sertakan antigravityPrompt panjang di JSON ini agar respon cepat dan bebas terpotong).
 - Pecah proyek menjadi 3 sampai 4 fase pengerjaan yang logis (Fase 1: Fondasi & Skema Data, Fase 2: Logika Inti / API, Fase 3: Antarmuka & Alur Utama, Fase 4: Validasi & Finishing).
 - Total task idealnya 8 sampai 12 task atomik agar tiap task bisa diselesaikan bersih dalam 1 sesi prompt di Antigravity.
+- KONSISTENSI STACK: Ikuti persis pola penyimpanan & stack PRD (jika client-only localStorage, jangan buat task migrasi Prisma/SQLite; pisahkan tegas Route Handlers dari Server Actions; pakai konvensi Next.js App Router + Tailwind CSS v4 modern tanpa hardcode tailwind.config.js atau Next.js 14 kecuali disebut PRD).
 - WAJIB: jika PRD mencantumkan Autentikasi/RBAC atau fitur berprioritas [high] pada Fase 1-2 PRD, masing-masing harus terwakili sebagai task tersendiri.
 - Untuk setiap task, tentukan:
   - complexity: "low" | "medium" | "high"
@@ -357,7 +360,8 @@ Aturan teknis wajib untuk HTML setelah <<<HTML>>>:
 - Sertakan Tailwind CSS Play CDN (<script src="https://cdn.tailwindcss.com"></script>) dan Google Font Plus Jakarta Sans.
 - Konten & data contoh realistis berbahasa Indonesia (tanpa Lorem Ipsum, tanpa John Doe).
 - JANGAN pakai URL gambar eksternal (unsplash/placeholder); gunakan blok warna, inisial, atau ikon SVG sederhana.
-- JANGAN gunakan <a href="/..."> atau <form action="..."> yang memicu perpindahan halaman browser; semua tombol dan navigasi antar-menu dalam prototipe WAJIB memakai <button type="button"> dengan handler JavaScript lokal.
+- JANGAN gunakan <a href="/..."> atau <form action="..."> yang memicu perpindahan halaman browser, dan JANGAN memakai window.alert() atau window.confirm(); semua tombol, dialog, dan navigasi dalam prototipe WAJIB memakai komponen modal/toast inline serta <button type="button"> dengan handler JavaScript lokal.
+- Akhiri dokumen tepat dengan SATU tag penutup </html> (jangan menduplikasi </html>).
 - Sertakan JavaScript vanilla interaktif sebelum </body> agar elemen utama (tab, filter kategori, pencarian, toggle favorit, modal tambah/detail) langsung merespons klik pengguna di preview.
 - Pastikan kontras teks memenuhi WCAG AA dan bebas horizontal overflow pada lebar target.`;
 

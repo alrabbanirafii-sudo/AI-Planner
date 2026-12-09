@@ -121,7 +121,8 @@ export async function buildProjectZipBuffer(params: {
         "```",
         "",
       ].join("\n");
-      promptsDir?.file(`${task.code}.md`, promptDoc);
+      const safeCode = slugifyFilename(task.code).toUpperCase();
+      promptsDir?.file(`${safeCode}.md`, promptDoc);
     }
   }
 
@@ -134,8 +135,9 @@ export async function buildProjectZipBuffer(params: {
           ? screen.versions.find((v) => v.versionNumber === requestedVerNum)
           : undefined) || screen.versions[0];
       if (chosenVer) {
+        const safeScreenSlug = slugifyFilename(screen.slug || screen.name || "screen");
         designsDir?.file(
-          `${screen.slug || "screen"}-v${chosenVer.versionNumber}.html`,
+          `${safeScreenSlug}-v${chosenVer.versionNumber}.html`,
           chosenVer.html
         );
       }

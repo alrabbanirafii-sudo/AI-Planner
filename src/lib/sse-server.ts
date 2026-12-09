@@ -99,7 +99,7 @@ function serializeRouteError(err: unknown): {
  */
 export async function createSseOrJsonResponse<T>(
   request: Request,
-  handler: (report: ProgressReporter) => Promise<T>
+  handler: (report: ProgressReporter, signal: AbortSignal) => Promise<T>
 ): Promise<Response> {
   const accept = request.headers.get("accept") || "";
   const url = new URL(request.url);
@@ -109,7 +109,7 @@ export async function createSseOrJsonResponse<T>(
 
   if (!wantsStream) {
     try {
-      const payload = await handler(() => {});
+      const payload = await handler(() => {}, request.signal);
       return NextResponse.json(payload);
     } catch (err) {
       const { status, body } = serializeRouteError(err);
@@ -120,7 +120,12 @@ export async function createSseOrJsonResponse<T>(
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      let closed = false;
+      let closed = request.signal.aborted;
+      const onAbort = () => {
+        closed = true;
+      };
+      request.signal.addEventListener("abort", onAbort, { once: true });
+
       const sendEvent = (data: unknown) => {
         if (closed) return;
         try {
@@ -137,7 +142,7 @@ export async function createSseOrJsonResponse<T>(
       };
 
       try {
-        const payload = await handler(report);
+        const payload = await handler(report, request.signal);
         sendEvent({ type: "done", payload });
       } catch (err) {
         const { status, body } = serializeRouteError(err);
@@ -148,6 +153,7 @@ export async function createSseOrJsonResponse<T>(
           message: body.message,
         });
       } finally {
+        request.signal.removeEventListener("abort", onAbort);
         if (!closed) {
           try {
             controller.close();

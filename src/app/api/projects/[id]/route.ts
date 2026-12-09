@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { projects } from "@/db/schema";
 import { loadProjectBundle } from "@/lib/project-loader";
+import { assertMaxLength, isValidProjectStatus } from "@/lib/security";
 
 export async function GET(
   _req: Request,
@@ -44,10 +45,26 @@ export async function PATCH(
       );
     }
 
+    if (typeof body.title === "string" && body.title.trim()) {
+      assertMaxLength(body.title.trim(), 200, "Judul proyek");
+    }
+
+    let nextStatus = existing.status;
+    if (typeof body.status === "string" && body.status.trim()) {
+      const candidate = body.status.trim();
+      if (!isValidProjectStatus(candidate)) {
+        return NextResponse.json(
+          { error: "Status proyek tidak valid." },
+          { status: 400 }
+        );
+      }
+      nextStatus = candidate;
+    }
+
     db.update(projects)
       .set({
         title: body.title?.trim() || existing.title,
-        status: body.status?.trim() || existing.status,
+        status: nextStatus,
         updatedAt: Date.now(),
       })
       .where(eq(projects.id, id))

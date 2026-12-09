@@ -30,6 +30,7 @@ export function buildUiToCodePrompt(params: {
     "",
     `Ketentuan Kualitas:`,
     `- Pecah komponen agar rapi dan hubungkan dengan API/state nyata (bukan data statis permanen).`,
+    `- Hapus tag Tailwind Play CDN (<script src="https://cdn.tailwindcss.com">) dan ganti semua inline onclick/alert()/confirm() pada prototipe menjadi state/handler React yang bersih.`,
     `- Sertakan empty, loading, dan error state yang jelas.`,
     `- Jaga kontras WCAG AA, navigasi keyboard, dan bebas horizontal overflow di mobile.`,
     "",
@@ -57,12 +58,13 @@ export function buildAgentKickoffPrompt(
     `Kamu akan membantu membangun aplikasi "${project.title}" secara bertahap menggunakan file PRD.md dan TASKS.md yang ada di folder proyek ini.`,
     "",
     `Tugas Onboarding (lakukan sekarang sebelum mulai ngoding fitur):`,
-    `1. Baca file PRD.md untuk memahami tujuan produk, alur pengguna, arsitektur, skema database, dan batasan v1.`,
-    `2. Baca TASKS.md untuk melihat pembagian fase, urutan task, dan kriteria selesai (acceptance criteria).`,
-    `3. Ringkas pemahamanmu dalam 4-5 poin singkat dan periksa apakah folder proyek siap untuk mengeksekusi task pertama${
+    `1. Cek apakah folder workspace saat ini sudah memiliki package.json atau masih folder kosong hasil ekstrak ZIP bundle. Jika masih kosong, catat langkah scaffold proyek awal sebelum mengeksekusi task pertama.`,
+    `2. Baca file PRD.md untuk memahami tujuan produk, alur pengguna, arsitektur, skema penyimpanan data, dan batasan v1.`,
+    `3. Baca TASKS.md untuk melihat pembagian fase, urutan task, dan kriteria selesai (acceptance criteria).`,
+    `4. Ringkas pemahamanmu dalam 4-5 poin singkat dan periksa apakah folder proyek siap untuk mengeksekusi task berikutnya${
       firstPending ? ` (${firstPending.code}: ${firstPending.title})` : ""
     }.`,
-    `4. JANGAN menulis kode fitur dulu sebelum saya menempelkan prompt task spesifik dari TASKS.md.`,
+    `5. JANGAN menulis kode fitur dulu sebelum saya menempelkan prompt task spesifik dari TASKS.md.`,
     "",
     `Ringkasan Proyek:`,
     `- Ide Awal: ${project.idea}`,
