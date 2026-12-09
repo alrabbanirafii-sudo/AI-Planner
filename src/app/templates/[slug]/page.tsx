@@ -16,9 +16,9 @@ function TemplateDetailContent({ slug }: { slug: string }) {
   const [template, setTemplate] = useState<StarterTemplate | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"overview" | "install" | "prd">(
-    "overview"
-  );
+  const [activeTab, setActiveTab] = useState<
+    "overview" | "install" | "prd" | "context"
+  >("overview");
   const [usingTemplate, setUsingTemplate] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -100,16 +100,18 @@ function TemplateDetailContent({ slug }: { slug: string }) {
     }
   };
 
+  const hasExtraContext = Boolean(template?.flow || template?.designSpec);
+
   const handleTabKeyDown = (
     e: React.KeyboardEvent,
-    tab: "overview" | "install" | "prd"
+    tab: "overview" | "install" | "prd" | "context"
   ) => {
-    const order: Array<"overview" | "install" | "prd"> = [
-      "overview",
-      "install",
-      "prd",
-    ];
+    const order: Array<"overview" | "install" | "prd" | "context"> =
+      hasExtraContext
+        ? ["overview", "install", "prd", "context"]
+        : ["overview", "install", "prd"];
     const idx = order.indexOf(tab);
+    if (idx === -1) return;
     if (e.key === "ArrowRight") {
       e.preventDefault();
       setActiveTab(order[(idx + 1) % order.length]);
@@ -141,7 +143,7 @@ function TemplateDetailContent({ slug }: { slug: string }) {
           href="/templates"
           className="inline-flex items-center min-h-[42px] px-4 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)]"
         >
-          Kembali ke Templates
+          Kembali ke Blueprints
         </Link>
       </div>
     );
@@ -156,7 +158,7 @@ function TemplateDetailContent({ slug }: { slug: string }) {
           href="/templates"
           className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent-text)]"
         >
-          ← Kembali ke Templates
+          ← Kembali ke Blueprints
         </Link>
       </div>
 
@@ -171,7 +173,7 @@ function TemplateDetailContent({ slug }: { slug: string }) {
               {template.isCustom
                 ? "Template Saya"
                 : template.category === "starter_stack"
-                ? "Starter Stack"
+                ? "Stack Blueprint"
                 : "Aplikasi"}
             </span>
           </div>
@@ -191,6 +193,13 @@ function TemplateDetailContent({ slug }: { slug: string }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <a
+            href={`/api/templates/${template.slug}/export`}
+            download
+            className="inline-flex items-center justify-center min-h-[40px] px-3.5 rounded-md text-xs font-semibold border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] shrink-0 whitespace-nowrap"
+          >
+            Unduh JSON
+          </a>
           <CopyButton
             text={template.installPrompt}
             label={`Salin Prompt Install`}
@@ -200,7 +209,7 @@ function TemplateDetailContent({ slug }: { slug: string }) {
             type="button"
             disabled={usingTemplate}
             onClick={() => void handleUseTemplate()}
-            className="min-h-[40px] px-4 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60"
+            className="min-h-[40px] px-4 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 shrink-0 whitespace-nowrap"
           >
             {usingTemplate ? "Menyiapkan..." : "Gunakan di Planner"}
           </button>
@@ -219,7 +228,7 @@ function TemplateDetailContent({ slug }: { slug: string }) {
       {/* Tabs */}
       <div
         role="tablist"
-        aria-label="Detail template"
+        aria-label="Detail blueprint"
         className="inline-flex flex-wrap p-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]"
       >
         <button
@@ -231,7 +240,7 @@ function TemplateDetailContent({ slug }: { slug: string }) {
           tabIndex={activeTab === "overview" ? 0 : -1}
           onClick={() => setActiveTab("overview")}
           onKeyDown={(e) => handleTabKeyDown(e, "overview")}
-          className={`min-h-[38px] px-3.5 rounded-md text-xs font-semibold ${
+          className={`min-h-[38px] px-3.5 rounded-md text-xs font-semibold whitespace-nowrap ${
             activeTab === "overview"
               ? "bg-[var(--accent)] text-[var(--accent-fg)]"
               : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -248,7 +257,7 @@ function TemplateDetailContent({ slug }: { slug: string }) {
           tabIndex={activeTab === "install" ? 0 : -1}
           onClick={() => setActiveTab("install")}
           onKeyDown={(e) => handleTabKeyDown(e, "install")}
-          className={`min-h-[38px] px-3.5 rounded-md text-xs font-semibold ${
+          className={`min-h-[38px] px-3.5 rounded-md text-xs font-semibold whitespace-nowrap ${
             activeTab === "install"
               ? "bg-[var(--accent)] text-[var(--accent-fg)]"
               : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -265,7 +274,7 @@ function TemplateDetailContent({ slug }: { slug: string }) {
           tabIndex={activeTab === "prd" ? 0 : -1}
           onClick={() => setActiveTab("prd")}
           onKeyDown={(e) => handleTabKeyDown(e, "prd")}
-          className={`min-h-[38px] px-3.5 rounded-md text-xs font-semibold ${
+          className={`min-h-[38px] px-3.5 rounded-md text-xs font-semibold whitespace-nowrap ${
             activeTab === "prd"
               ? "bg-[var(--accent)] text-[var(--accent-fg)]"
               : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -273,6 +282,25 @@ function TemplateDetailContent({ slug }: { slug: string }) {
         >
           PRD & Task ({template.tasks.length})
         </button>
+        {hasExtraContext && (
+          <button
+            type="button"
+            role="tab"
+            id="tpl-tab-context"
+            aria-selected={activeTab === "context"}
+            aria-controls="tpl-panel-context"
+            tabIndex={activeTab === "context" ? 0 : -1}
+            onClick={() => setActiveTab("context")}
+            onKeyDown={(e) => handleTabKeyDown(e, "context")}
+            className={`min-h-[38px] px-3.5 rounded-md text-xs font-semibold whitespace-nowrap ${
+              activeTab === "context"
+                ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            Flow & Design Spec
+          </button>
+        )}
       </div>
 
       {/* Panel 1: Ringkasan & Struktur */}
@@ -420,6 +448,110 @@ function TemplateDetailContent({ slug }: { slug: string }) {
           </div>
         )}
       </div>
+
+      {/* Panel 4: Flow & Design Spec */}
+      {hasExtraContext && (
+        <div
+          role="tabpanel"
+          id="tpl-panel-context"
+          aria-labelledby="tpl-tab-context"
+          hidden={activeTab !== "context"}
+          className="space-y-5"
+        >
+          {template.flow && (
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-bold text-[var(--text-primary)]">
+                    Snapshot App Flow & ERD (FLOW.md)
+                  </h2>
+                  <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                    {template.flow.summary}
+                  </p>
+                </div>
+                <CopyButton
+                  text={template.flow.markdown}
+                  label="Salin FLOW.md"
+                  variant="secondary"
+                />
+              </div>
+
+              {template.flow.userFlowMermaid && (
+                <div className="space-y-1.5">
+                  <div className="text-xs font-semibold text-[var(--text-secondary)]">
+                    User Flow (Mermaid)
+                  </div>
+                  <pre className="p-3.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-secondary)] overflow-x-auto">
+                    {template.flow.userFlowMermaid}
+                  </pre>
+                </div>
+              )}
+
+              {template.flow.erdMermaid && (
+                <div className="space-y-1.5">
+                  <div className="text-xs font-semibold text-[var(--text-secondary)]">
+                    Database ERD (Mermaid)
+                  </div>
+                  <pre className="p-3.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-secondary)] overflow-x-auto">
+                    {template.flow.erdMermaid}
+                  </pre>
+                </div>
+              )}
+            </div>
+          )}
+
+          {template.designSpec && (
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm font-bold text-[var(--text-primary)]">
+                      Snapshot Design Spec (DESIGN.md)
+                    </h2>
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
+                      Preset: {template.designSpec.stylePreset}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                    {template.designSpec.summary}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {template.designSpec.externalPrompt && (
+                    <CopyButton
+                      text={template.designSpec.externalPrompt}
+                      label="Salin Prompt AI Pro"
+                      variant="secondary"
+                    />
+                  )}
+                  <CopyButton
+                    text={template.designSpec.markdown}
+                    label="Salin DESIGN.md"
+                    variant="secondary"
+                  />
+                </div>
+              </div>
+
+              <div className="prd-prose min-w-0">
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
+                  components={{
+                    table: ({ children, ...props }) => (
+                      <div className="w-full overflow-x-auto my-3 rounded-md border border-[var(--border-subtle)]">
+                        <table {...props} className="!my-0 !border-0">
+                          {children}
+                        </table>
+                      </div>
+                    ),
+                  }}
+                >
+                  {template.designSpec.markdown}
+                </ReactMarkdown>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -309,7 +309,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 : "border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-primary)]"
             }`}
           >
-            Templates
+            Blueprints
           </Link>
           <Link
             href="/models"

@@ -34,10 +34,17 @@ function getRateLimitRule(
   ) {
     return { bucket: "llm-action", max: 30, windowMs: 60_000 };
   }
+  if (method === "POST" && pathname === "/api/templates/import") {
+    return { bucket: "template-import", max: 20, windowMs: 60_000 };
+  }
   if (method === "POST" && pathname === "/api/settings/test") {
     return { bucket: "settings-test", max: 15, windowMs: 60_000 };
   }
-  if (method === "GET" && /^\/api\/projects\/[^/]+\/export$/.test(pathname)) {
+  if (
+    method === "GET" &&
+    (/^\/api\/projects\/[^/]+\/export$/.test(pathname) ||
+      /^\/api\/templates\/[^/]+\/export$/.test(pathname))
+  ) {
     return { bucket: "export", max: 40, windowMs: 60_000 };
   }
   return null;
