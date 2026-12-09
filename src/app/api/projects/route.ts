@@ -21,6 +21,7 @@ import {
   type ClarifyingQuestionsOutput,
 } from "@/lib/prompts";
 import { serializeProject } from "@/lib/serializers";
+import { assertMaxLength } from "@/lib/security";
 import {
   simulateClarifyingQuestions,
   simulateDesignGeneration,
@@ -110,6 +111,14 @@ export async function POST(request: Request) {
     if (idea.length < 4) {
       throw new ApiActionError(
         "Ceritakan ide aplikasimu minimal beberapa kata.",
+        400
+      );
+    }
+    try {
+      assertMaxLength(idea, 8000, "Ide aplikasi");
+    } catch (err) {
+      throw new ApiActionError(
+        err instanceof Error ? err.message : "Ide aplikasi terlalu panjang.",
         400
       );
     }

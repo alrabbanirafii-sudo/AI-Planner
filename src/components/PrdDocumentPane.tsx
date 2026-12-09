@@ -150,7 +150,7 @@ export function PrdDocumentPane({
             id="prd-version-select"
             value={activePrd.versionNumber}
             onChange={(e) => setSelectedVersionNum(Number(e.target.value))}
-            className="min-h-[40px] px-3 rounded-md text-xs font-semibold bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+            className="py-[11px] px-3 rounded-md text-xs font-semibold bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
           >
             {prdVersions.map((v) => (
               <option key={v.id} value={v.versionNumber}>

@@ -451,7 +451,7 @@ Fullstack terpadu berbasis Next.js App Router:
       ? `Pembaruan template: ${params.revisionFeedback.slice(0, 60)}`
       : "Draft awal PRD 7 bagian (Mode Template)",
     assistantReply:
-      "[Mode Template] Draf PRD 7 bagian sudah tersusun di panel kanan. Untuk hasil analisis AI sungguhan yang benar-benar mendalam sesuai kasus spesifikmu, pasang API key gratis Google Gemini di Settings lalu buat atau revisi ulang rencana.",
+      "[Mode Template] Draf PRD 7 bagian sudah tersusun di panel/tab Dokumen PRD. Untuk hasil analisis AI sungguhan yang benar-benar mendalam sesuai kasus spesifikmu, pasang API key gratis Google Gemini di Settings lalu buat atau revisi ulang rencana.",
     sections,
   };
 }

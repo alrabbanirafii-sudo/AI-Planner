@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { CopyButton } from "@/components/CopyButton";
 import { PlusIcon, TrashIcon } from "@/components/Icons";
 import { ProgressBanner } from "@/components/ProgressBanner";
@@ -40,7 +40,9 @@ interface DesignCanvasPaneProps {
 
 const ZOOM_STEPS = [50, 75, 85, 100];
 
-const PREVIEW_NAV_GUARD_SCRIPT = `<script>
+const PREVIEW_CSP_META = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.tailwindcss.com; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src data: https:; connect-src 'none'; form-action 'none'; base-uri 'none';">`;
+
+const PREVIEW_NAV_GUARD_SCRIPT = `${PREVIEW_CSP_META}<script>
 (function() {
   function installSafeMemoryStorage(propName) {
     try {
@@ -140,6 +142,18 @@ export function DesignCanvasPane({
   const [previewMode, setPreviewMode] = useState<"preview" | "code">("preview");
   const [mobileSubTab, setMobileSubTab] = useState<"canvas" | "chat">("canvas");
   const [iframeResetCounter, setIframeResetCounter] = useState(0);
+  const canvasWrapperRef = useRef<HTMLDivElement | null>(null);
+  const [canvasWidth, setCanvasWidth] = useState(0);
+
+  useEffect(() => {
+    const el = canvasWrapperRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const updateWidth = () => setCanvasWidth(el.clientWidth);
+    updateWidth();
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [designs.length, previewMode]);
 
   // Empty state / New screen form state
   const [showNewScreenForm, setShowNewScreenForm] = useState(false);
@@ -274,7 +288,7 @@ export function DesignCanvasPane({
                 onChange={(e) =>
                   setNewStyle(e.target.value as DesignStylePreset)
                 }
-                className="w-full min-h-[40px] px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                className="w-full py-2 px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
               >
                 <option value="auto">Otomatis dari PRD</option>
                 <option value="clean">Clean Minimal</option>
@@ -358,7 +372,11 @@ export function DesignCanvasPane({
 
   const frameWidthPx = effectiveDevice === "mobile" ? 390 : 1080;
   const frameHeightPx = effectiveDevice === "mobile" ? 720 : 660;
-  const scale = zoomPct / 100;
+  const baseScale = zoomPct / 100;
+  const scale =
+    canvasWidth > 0 && effectiveDevice === "mobile"
+      ? Math.min(baseScale, Math.max(0.5, (canvasWidth - 32) / frameWidthPx))
+      : baseScale;
 
   return (
     <div className="space-y-4">
@@ -600,7 +618,7 @@ export function DesignCanvasPane({
                 onChange={(e) =>
                   setRevisionStyle(e.target.value as DesignStylePreset)
                 }
-                className="w-full min-h-[38px] px-2.5 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                className="w-full py-2.5 px-2.5 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
               >
                 <option value="auto">Otomatis</option>
                 <option value="clean">Clean Minimal</option>
@@ -697,7 +715,7 @@ export function DesignCanvasPane({
                 </button>
               </div>
 
-              <div className="hidden sm:inline-flex items-center gap-1 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-md px-1.5 py-0.5">
+              <div className="inline-flex items-center gap-1 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-md px-1.5 py-0.5">
                 <label htmlFor="design-zoom-select" className="sr-only">
                   Zoom preview
                 </label>
@@ -705,7 +723,7 @@ export function DesignCanvasPane({
                   id="design-zoom-select"
                   value={zoomPct}
                   onChange={(e) => setZoomPct(Number(e.target.value))}
-                  className="min-h-[30px] bg-transparent text-xs font-mono text-[var(--text-primary)] px-1"
+                  className="py-1.5 px-1.5 bg-transparent text-xs font-mono text-[var(--text-primary)]"
                 >
                   {ZOOM_STEPS.map((z) => (
                     <option key={z} value={z} className="bg-[var(--bg-surface)]">
@@ -794,7 +812,10 @@ export function DesignCanvasPane({
               </pre>
             </div>
           ) : (
-            <div className="bg-[var(--bg-canvas)] p-4 sm:p-6 overflow-auto min-h-[540px] flex justify-center items-start">
+            <div
+              ref={canvasWrapperRef}
+              className="bg-[var(--bg-canvas)] p-4 sm:p-6 overflow-auto min-h-[540px] flex justify-center items-start"
+            >
               <div
                 style={{
                   width: `${Math.round(frameWidthPx * scale)}px`,

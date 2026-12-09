@@ -283,7 +283,7 @@ export function TaskBenchmarkPane({
                   onChange={(e) =>
                     setStatusFilter(e.target.value as "all" | TaskStatus)
                   }
-                  className="min-h-[34px] px-2.5 rounded text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                  className="py-2 px-2.5 rounded text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
                 >
                   <option value="all">Semua</option>
                   <option value="todo">Belum</option>
@@ -443,7 +443,7 @@ export function TaskBenchmarkPane({
                                   e.target.value as TaskStatus
                                 )
                               }
-                              className="flex-1 min-h-[34px] px-2 rounded text-[11px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                              className="flex-1 py-2 px-2 rounded text-[11px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
                             >
                               {STATUS_OPTIONS.map((opt) => (
                                 <option key={opt.value} value={opt.value}>
@@ -480,6 +480,30 @@ export function TaskBenchmarkPane({
                               <p className="text-[var(--text-muted)]">
                                 {task.recommendation.reason}
                               </p>
+                              {task.acceptanceCriteria.length > 0 && (
+                                <div className="space-y-1">
+                                  <div className="font-semibold text-[var(--text-secondary)]">
+                                    Acceptance Criteria
+                                  </div>
+                                  <ul className="space-y-0.5 list-disc pl-4">
+                                    {task.acceptanceCriteria.map((ac, idx) => (
+                                      <li key={idx}>{ac}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+                              {onEnrichSingleTask && (
+                                <button
+                                  type="button"
+                                  disabled={enrichingTaskId === task.id || isEnriching}
+                                  onClick={() => void handleEnrichOne(task.id)}
+                                  className="min-h-[30px] px-2.5 rounded text-[11px] font-semibold border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--accent-text)] hover:border-[var(--border-strong)] disabled:opacity-50"
+                                >
+                                  {enrichingTaskId === task.id
+                                    ? "Mempertajam..."
+                                    : "Pertajam Prompt"}
+                                </button>
+                              )}
                             </div>
                           )}
                         </article>

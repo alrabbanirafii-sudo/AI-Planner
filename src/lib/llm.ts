@@ -1,5 +1,6 @@
 import type { ProviderId } from "@/types/planner";
 import { getEnvFallbackKey, PROVIDER_PRESETS } from "./providers";
+import { validateProviderBaseUrl } from "./security";
 
 export type ThinkingDepth = "minimal" | "low" | "medium" | "high";
 
@@ -19,6 +20,7 @@ export interface LlmCallOptions {
   maxTokens?: number;
   thinkingLevel?: ThinkingDepth;
   onChunk?: (accumulatedText: string, charCount: number) => void;
+  signal?: AbortSignal;
 }
 
 export class LlmError extends Error {
@@ -292,17 +294,30 @@ async function readGeminiSseStream(
 async function fetchWithTransientRetry(
   url: string,
   init: RequestInit,
-  maxRetries = 2
+  maxRetries = 2,
+  callerSignal?: AbortSignal
 ): Promise<Response> {
   let attempt = 0;
   while (true) {
+    if (callerSignal?.aborted) {
+      throw new LlmError("Permintaan dibatalkan oleh pengguna.", 499);
+    }
+
     let res: Response;
+    const timeoutSignal = AbortSignal.timeout(120_000);
+    const combinedSignal = callerSignal
+      ? AbortSignal.any([timeoutSignal, callerSignal])
+      : timeoutSignal;
+
     try {
       res = await fetch(url, {
         ...init,
-        signal: AbortSignal.timeout(120_000),
+        signal: combinedSignal,
       });
     } catch (err) {
+      if (callerSignal?.aborted) {
+        throw new LlmError("Permintaan dibatalkan oleh pengguna.", 499);
+      }
       if (
         err instanceof Error &&
         (err.name === "TimeoutError" || err.name === "AbortError")
@@ -339,24 +354,36 @@ async function executeGeminiRequest(
   options: LlmCallOptions,
   includeThinking: boolean
 ): Promise<LlmRawResult> {
-  const { config, onChunk } = options;
-  const baseUrl = config.baseUrl.replace(/\/+$/, "");
+  const { config, onChunk, signal } = options;
+  let baseUrl: string;
+  try {
+    baseUrl = validateProviderBaseUrl(config.baseUrl, config.provider);
+  } catch (err) {
+    throw new LlmError(
+      err instanceof Error ? err.message : "Base URL Gemini tidak valid.",
+      400
+    );
+  }
   const modelName = encodeURIComponent(config.model);
   const useStream = typeof onChunk === "function";
   const url = useStream
-    ? `${baseUrl}/models/${modelName}:streamGenerateContent?alt=sse&key=${encodeURIComponent(
-        config.apiKey
-      )}`
-    : `${baseUrl}/models/${modelName}:generateContent?key=${encodeURIComponent(
-        config.apiKey
-      )}`;
+    ? `${baseUrl}/models/${modelName}:streamGenerateContent?alt=sse`
+    : `${baseUrl}/models/${modelName}:generateContent`;
 
   const body = buildGeminiRequestBody(options, includeThinking);
-  const res = await fetchWithTransientRetry(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  const res = await fetchWithTransientRetry(
+    url,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": config.apiKey,
+      },
+      body: JSON.stringify(body),
+    },
+    2,
+    signal
+  );
 
   if (!res.ok) {
     const payload = await res.json().catch(() => null);
@@ -436,7 +463,15 @@ async function callOpenAiCompatible(
     );
   }
 
-  const baseUrl = config.baseUrl.replace(/\/+$/, "");
+  let baseUrl: string;
+  try {
+    baseUrl = validateProviderBaseUrl(config.baseUrl, config.provider);
+  } catch (err) {
+    throw new LlmError(
+      err instanceof Error ? err.message : "Base URL provider tidak valid.",
+      400
+    );
+  }
   const url = `${baseUrl}/chat/completions`;
 
   const headers: Record<string, string> = {
@@ -464,11 +499,16 @@ async function callOpenAiCompatible(
     requestBody.response_format = { type: "json_object" };
   }
 
-  const res = await fetchWithTransientRetry(url, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(requestBody),
-  });
+  const res = await fetchWithTransientRetry(
+    url,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify(requestBody),
+    },
+    2,
+    options.signal
+  );
 
   const payload = await res.json().catch(() => null);
 

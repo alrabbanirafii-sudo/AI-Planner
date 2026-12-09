@@ -94,6 +94,10 @@
     outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
+
+  select {
+    line-height: 1.25;
+  }
 }
 
 .skip-link {
@@ -206,6 +210,17 @@
   background-color: var(--bg-surface-2);
   color: var(--text-primary);
   font-weight: 600;
+}
+
+.chat-prose {
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.chat-prose p:last-child,
+.chat-prose ul:last-child,
+.chat-prose ol:last-child {
+  margin-bottom: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

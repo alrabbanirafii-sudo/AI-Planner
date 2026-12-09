@@ -95,7 +95,7 @@ export function cloneTemplateToProject(params: {
       id: crypto.randomUUID(),
       projectId,
       role: "assistant",
-      content: `Proyek dibuat dari template "${template.title}". PRD dan daftar task bawaan sudah siap di panel kanan dan tab Task Benchmark. Kamu bisa langsung minta penyesuaian lewat chat ini.`,
+      content: `Proyek dibuat dari template "${template.title}". PRD dan daftar task bawaan sudah siap di panel/tab Dokumen PRD dan tab Task Benchmark. Kamu bisa langsung minta penyesuaian lewat chat ini.`,
       kind: "prd_update",
       metadataJson: JSON.stringify({ versionNumber: 1 }),
       createdAt: now,

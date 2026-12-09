@@ -6,6 +6,7 @@ import { prdVersions, projects } from "@/db/schema";
 import { normalizePrdSections } from "@/lib/prd-normalizer";
 import { loadProjectBundle } from "@/lib/project-loader";
 import { assemblePrdMarkdown } from "@/lib/prompts";
+import { assertMaxLength } from "@/lib/security";
 import type { PrdSection } from "@/types/planner";
 
 export async function PATCH(
@@ -51,6 +52,8 @@ export async function PATCH(
 
     const sections = normalizePrdSections(body.sections);
     const title = body.title?.trim() || latest.title;
+    assertMaxLength(title, 200, "Judul PRD");
+    assertMaxLength(body.summary?.trim(), 500, "Ringkasan versi PRD");
     const markdown = assemblePrdMarkdown(title, sections);
     const now = Date.now();
 
