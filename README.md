@@ -15,9 +15,10 @@ Workbench perencanaan produk berbahasa Indonesia untuk membantu alur **vibe codi
    - Iterasi multi-versi per layar, switcher viewport **HP (390px)** & **Desktop (1280px)**, zoom preview, tab inspect kode **HTML**, unduh `.html`, dan salin **Prompt UI-to-Code**.
    - Preview terisolasi (`sandbox="allow-scripts allow-forms"`) dengan guard navigasi & polyfill in-memory `localStorage` / `sessionStorage`.
 
-3. **Starter Templates Hub & Template Saya (Fase 3)**
-   - Katalog 5 starter template bawaan (`Next.js Fullstack Starter`, `Aplikasi Kasir / POS UMKM`, `Event & Booking App`, `SaaS Admin Dashboard`, `Monorepo API + Web`) di `/templates` & `/templates/[slug]`.
-   - Clone template langsung menjadi proyek baru di Planner (`Gunakan di Planner`), salin prompt install, serta simpan proyek milik sendiri ke **Template Saya** (`Simpan Template`).
+3. **Blueprints & Template Saya (Fase 3 + Fase 4C)**
+   - Katalog 5 stack blueprint & aplikasi bawaan (`Next.js Fullstack Starter`, `Aplikasi Kasir / POS UMKM`, `Event & Booking App`, `SaaS Admin Dashboard`, `Monorepo API + Web`) di `/templates` & `/templates/[slug]`.
+   - Clone blueprint langsung menjadi proyek baru di Planner (`Gunakan di Planner`) lengkap dengan pemulihan PRD, Task, `App Flow`, dan `Design Spec` jika tersedia.
+   - Simpan proyek milik sendiri ke **Template Saya** (`Simpan Template`), plus **Ekspor & Impor Blueprint (`.blueprint.json`)** untuk berbagi konteks proyek antar perangkat/tim.
 
 4. **Engine LLM Modular & BYOK**
    - Mendukung **Google Gemini API** (default), **OpenRouter**, **Groq**, **OpenAI**, **Ollama (Lokal)**, dan endpoint kompatibel OpenAI custom, plus **Mode Template** (offline/statis tanpa API key).

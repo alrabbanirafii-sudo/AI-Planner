@@ -9,13 +9,13 @@ import type { StarterTemplate, TemplateCategory } from "@/types/planner";
 
 const CATEGORY_TABS: Array<{ id: "all" | TemplateCategory; label: string }> = [
   { id: "all", label: "Semua" },
-  { id: "starter_stack", label: "Starter Stack" },
+  { id: "starter_stack", label: "Stack Blueprint" },
   { id: "app", label: "Aplikasi" },
   { id: "custom", label: "Template Saya" },
 ];
 
 const CATEGORY_LABELS: Record<TemplateCategory, string> = {
-  starter_stack: "Starter Stack",
+  starter_stack: "Stack Blueprint",
   app: "Aplikasi",
   custom: "Template Saya",
 };
@@ -32,6 +32,13 @@ export default function TemplatesHubPage() {
   const [search, setSearch] = useState("");
   const [busySlug, setBusySlug] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const [importOpen, setImportOpen] = useState(false);
+  const [importJson, setImportJson] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importedTemplate, setImportedTemplate] =
+    useState<StarterTemplate | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -132,16 +139,164 @@ export default function TemplatesHubPage() {
     }
   };
 
+  const handleFileImportChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file) return;
+    setImportError(null);
+    if (file.size > 512_000) {
+      setImportError("Ukuran file melebihi batas 500 KB.");
+      input.value = "";
+      return;
+    }
+    try {
+      const text = await file.text();
+      setImportJson(text);
+    } catch {
+      setImportError("Gagal membaca file JSON.");
+    } finally {
+      input.value = "";
+    }
+  };
+
+  const handleImportSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!importJson.trim()) {
+      setImportError("Tempel JSON blueprint atau pilih file .json terlebih dahulu.");
+      return;
+    }
+    setImporting(true);
+    setImportError(null);
+    setImportedTemplate(null);
+    try {
+      const res = await fetch("/api/templates/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: importJson,
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        template?: StarterTemplate;
+        error?: string;
+      };
+      if (!res.ok || !data.template) {
+        setImportError(data.error || "Gagal mengimpor blueprint.");
+        return;
+      }
+      setTemplates((prev) => [data.template!, ...prev]);
+      setImportedTemplate(data.template);
+      setImportJson("");
+      setImportOpen(false);
+      setCategory("custom");
+    } catch {
+      setImportError("Koneksi gagal saat mengimpor blueprint.");
+    } finally {
+      setImporting(false);
+    }
+  };
+
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-      <div className="space-y-1.5 border-b border-[var(--border-subtle)] pb-4">
-        <h1 className="text-2xl font-bold text-[var(--text-primary)]">
-          Starter Templates Gratis
-        </h1>
-        <p className="text-sm text-[var(--text-secondary)]">
-          Blueprint stack, prompt install Antigravity, PRD, dan task siap pakai.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
+        <div className="space-y-1.5">
+          <h1 className="text-2xl font-bold text-[var(--text-primary)]">
+            Blueprints & Template Saya
+          </h1>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Blueprint stack, prompt install Antigravity, PRD, App Flow, Design Spec, dan ekspor/impor JSON siap pakai.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setImportOpen((prev) => !prev);
+            setImportError(null);
+          }}
+          className="shrink-0 whitespace-nowrap min-h-[38px] px-3.5 rounded-md text-xs font-semibold border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] self-start sm:self-auto"
+        >
+          {importOpen ? "Tutup Impor" : "Impor Blueprint (.json)"}
+        </button>
       </div>
+
+      {importedTemplate && (
+        <div
+          role="status"
+          className="rounded-md border border-[var(--success)]/40 bg-[var(--success)]/10 p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+        >
+          <span className="text-[var(--text-primary)] font-medium">
+            Blueprint &ldquo;{importedTemplate.title}&rdquo; berhasil diimpor ke Template Saya.
+          </span>
+          <Link
+            href={`/templates/${importedTemplate.slug}`}
+            className="font-semibold text-[var(--accent-text)] hover:underline whitespace-nowrap"
+          >
+            Buka Detail Blueprint →
+          </Link>
+        </div>
+      )}
+
+      {importOpen && (
+        <form
+          onSubmit={(e) => void handleImportSubmit(e)}
+          className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 sm:p-5 space-y-3"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">
+                Impor Blueprint JSON
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Pilih file <code>.blueprint.json</code> hasil ekspor atau tempel isi JSON-nya langsung di bawah.
+              </p>
+            </div>
+            <label className="inline-flex items-center justify-center min-h-[36px] px-3 rounded-md text-xs font-semibold border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer shrink-0 whitespace-nowrap">
+              <span>Pilih File .json</span>
+              <input
+                type="file"
+                accept=".json,application/json"
+                onChange={(e) => void handleFileImportChange(e)}
+                className="sr-only"
+              />
+            </label>
+          </div>
+
+          <textarea
+            value={importJson}
+            onChange={(e) => setImportJson(e.target.value)}
+            rows={6}
+            placeholder='{"schemaVersion": 1, "blueprint": { "title": "...", ... }}'
+            aria-label="Isi JSON blueprint"
+            className="w-full p-3 rounded-md text-xs font-mono bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[var(--border-strong)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+          />
+
+          {importError && (
+            <p role="alert" className="text-xs font-medium text-[var(--danger)]">
+              {importError}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setImportOpen(false);
+                setImportError(null);
+              }}
+              className="min-h-[36px] px-3.5 rounded-md text-xs font-semibold border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={importing}
+              className="min-h-[36px] px-4 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60"
+            >
+              {importing ? "Mengimpor..." : "Simpan ke Template Saya"}
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Category & Search Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -270,8 +425,20 @@ export default function TemplatesHubPage() {
                   ))}
                 </div>
 
-                <div className="text-[11px] text-[var(--text-muted)]">
-                  {tpl.prdSections.length} bagian PRD · {tpl.tasks.length} task
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+                  <span>
+                    {tpl.prdSections.length} PRD · {tpl.tasks.length} task
+                  </span>
+                  {tpl.flow && (
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
+                      App Flow
+                    </span>
+                  )}
+                  {tpl.designSpec && (
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
+                      Design Spec
+                    </span>
+                  )}
                 </div>
               </div>
 

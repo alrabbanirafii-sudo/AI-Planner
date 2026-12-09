@@ -83,6 +83,8 @@ export const customTemplates = sqliteTable("custom_templates", {
   installPrompt: text("install_prompt").notNull(),
   prdSectionsJson: text("prd_sections_json").notNull().default("[]"),
   tasksJson: text("tasks_json").notNull().default("[]"),
+  flowJson: text("flow_json").notNull().default(""),
+  designSpecJson: text("design_spec_json").notNull().default(""),
   sourceProjectId: text("source_project_id").notNull().default(""),
   createdAt: integer("created_at").notNull(),
 });

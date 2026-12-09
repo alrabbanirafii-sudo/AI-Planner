@@ -124,6 +124,8 @@ function ensureSchema(sqlite: Database.Database) {
       install_prompt TEXT NOT NULL,
       prd_sections_json TEXT NOT NULL DEFAULT '[]',
       tasks_json TEXT NOT NULL DEFAULT '[]',
+      flow_json TEXT NOT NULL DEFAULT '',
+      design_spec_json TEXT NOT NULL DEFAULT '',
       source_project_id TEXT NOT NULL DEFAULT '',
       created_at INTEGER NOT NULL
     );
@@ -187,6 +189,16 @@ function ensureSchema(sqlite: Database.Database) {
   if (!templateCols.some((c) => c.name === "user_id")) {
     sqlite.exec(
       "ALTER TABLE custom_templates ADD COLUMN user_id TEXT NOT NULL DEFAULT 'local';"
+    );
+  }
+  if (!templateCols.some((c) => c.name === "flow_json")) {
+    sqlite.exec(
+      "ALTER TABLE custom_templates ADD COLUMN flow_json TEXT NOT NULL DEFAULT '';"
+    );
+  }
+  if (!templateCols.some((c) => c.name === "design_spec_json")) {
+    sqlite.exec(
+      "ALTER TABLE custom_templates ADD COLUMN design_spec_json TEXT NOT NULL DEFAULT '';"
     );
   }
 
