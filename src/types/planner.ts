@@ -48,6 +48,21 @@ export interface TemplateTaskSeed {
   antigravityPrompt: string;
 }
 
+export interface TemplateFlowSeed {
+  summary: string;
+  userFlowMermaid: string;
+  erdMermaid: string;
+  routeMapMarkdown: string;
+  markdown: string;
+}
+
+export interface TemplateDesignSpecSeed {
+  stylePreset: DesignStylePreset;
+  summary: string;
+  markdown: string;
+  externalPrompt: string;
+}
+
 export interface StarterTemplate {
   id: string;
   slug: string;
@@ -60,9 +75,28 @@ export interface StarterTemplate {
   installPrompt: string;
   prdSections: PrdSection[];
   tasks: TemplateTaskSeed[];
+  flow?: TemplateFlowSeed;
+  designSpec?: TemplateDesignSpecSeed;
   isCustom: boolean;
   sourceProjectId?: string;
   createdAt: number;
+}
+
+export interface BlueprintExportPayload {
+  schemaVersion: 1;
+  exportedAt: string;
+  blueprint: {
+    title: string;
+    summary: string;
+    stack: string[];
+    recommendedTarget: string;
+    folderTree: string;
+    installPrompt: string;
+    prdSections: PrdSection[];
+    tasks: TemplateTaskSeed[];
+    flow?: TemplateFlowSeed;
+    designSpec?: TemplateDesignSpecSeed;
+  };
 }
 
 export interface DesignVersion {
