@@ -128,11 +128,38 @@ function ensureSchema(sqlite: Database.Database) {
       created_at INTEGER NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS project_flows (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      prd_version_number INTEGER NOT NULL DEFAULT 0,
+      version_number INTEGER NOT NULL,
+      summary TEXT NOT NULL,
+      user_flow_mermaid TEXT NOT NULL,
+      erd_mermaid TEXT NOT NULL,
+      route_map_markdown TEXT NOT NULL DEFAULT '',
+      markdown TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS design_specs (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      prd_version_number INTEGER NOT NULL DEFAULT 0,
+      version_number INTEGER NOT NULL,
+      style_preset TEXT NOT NULL DEFAULT 'auto',
+      summary TEXT NOT NULL,
+      markdown TEXT NOT NULL,
+      external_prompt TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_messages_project ON messages(project_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_prd_project ON prd_versions(project_id, version_number);
     CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project_id, phase_number, order_index);
     CREATE INDEX IF NOT EXISTS idx_design_screens_project ON design_screens(project_id, order_index);
     CREATE INDEX IF NOT EXISTS idx_design_versions_screen ON design_versions(screen_id, version_number);
+    CREATE INDEX IF NOT EXISTS idx_flows_project ON project_flows(project_id, version_number);
+    CREATE INDEX IF NOT EXISTS idx_design_specs_project ON design_specs(project_id, version_number);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_custom_templates_slug ON custom_templates(slug);
   `);
 

@@ -112,3 +112,32 @@ export const designVersions = sqliteTable("design_versions", {
   html: text("html").notNull(),
   createdAt: integer("created_at").notNull(),
 });
+
+export const projectFlows = sqliteTable("project_flows", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  prdVersionNumber: integer("prd_version_number").notNull().default(0),
+  versionNumber: integer("version_number").notNull(),
+  summary: text("summary").notNull(),
+  userFlowMermaid: text("user_flow_mermaid").notNull(),
+  erdMermaid: text("erd_mermaid").notNull(),
+  routeMapMarkdown: text("route_map_markdown").notNull().default(""),
+  markdown: text("markdown").notNull(),
+  createdAt: integer("created_at").notNull(),
+});
+
+export const designSpecs = sqliteTable("design_specs", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  prdVersionNumber: integer("prd_version_number").notNull().default(0),
+  versionNumber: integer("version_number").notNull(),
+  stylePreset: text("style_preset").notNull().default("auto"),
+  summary: text("summary").notNull(),
+  markdown: text("markdown").notNull(),
+  externalPrompt: text("external_prompt").notNull(),
+  createdAt: integer("created_at").notNull(),
+});

@@ -1,13 +1,19 @@
 import JSZip from "jszip";
-import { buildAgentKickoffPrompt } from "@/lib/prompt-export";
+import {
+  buildAgentKickoffPrompt,
+  buildAgentsMd,
+  type ExportContextExtras,
+} from "@/lib/prompt-export";
 import type {
   DesignScreen,
   PlannerPrdVersion,
   PlannerProject,
   PlannerTask,
+  ProjectDesignSpecVersion,
+  ProjectFlowVersion,
 } from "@/types/planner";
 
-export { buildAgentKickoffPrompt };
+export { buildAgentKickoffPrompt, buildAgentsMd };
 
 export function slugifyFilename(name: string): string {
   const slug = name
@@ -17,9 +23,45 @@ export function slugifyFilename(name: string): string {
   return slug || "ai-planner-project";
 }
 
+function buildTaskContextNote(
+  task: PlannerTask,
+  contextExtras?: ExportContextExtras & { selectedDesignVersions?: Record<string, number> }
+): string {
+  if (!contextExtras) return "";
+  const hints: string[] = [];
+
+  if (contextExtras.latestFlow && (task.phaseNumber <= 2 || task.recommendedTier === "reasoning")) {
+    hints.push("- Acuan Arsitektur & Alur: baca `FLOW.md` (User Flow, Peta Rute, dan ERD).");
+  }
+
+  const isUiTask =
+    task.recommendedTier === "frontend" ||
+    task.phaseNumber === 3 ||
+    /ui|tampilan|halaman|komponen|layar|dashboard|form/i.test(task.title);
+
+  if (isUiTask && contextExtras.latestDesignSpec) {
+    hints.push("- Acuan Design System: ikuti token warna, tipografi, dan state matrix di `DESIGN.md`.");
+  }
+
+  if (isUiTask && contextExtras.designs && contextExtras.designs.length > 0) {
+    const fileRefs = contextExtras.designs.map((s) => {
+      const reqVer = contextExtras.selectedDesignVersions?.[s.id];
+      const ver =
+        (reqVer ? s.versions.find((v) => v.versionNumber === reqVer) : undefined) ||
+        s.versions[0];
+      const safeSlug = slugifyFilename(s.slug || s.name || "screen");
+      return `designs/${safeSlug}-v${ver?.versionNumber || 1}.html`;
+    });
+    hints.push(`- Acuan Prototipe Visual: ${fileRefs.join(", ")}`);
+  }
+
+  return hints.length > 0 ? `\n\nKonteks File Referensi:\n${hints.join("\n")}` : "";
+}
+
 export function buildTasksMarkdown(
   project: PlannerProject,
-  tasks: PlannerTask[]
+  tasks: PlannerTask[],
+  contextExtras?: ExportContextExtras & { selectedDesignVersions?: Record<string, number> }
 ): string {
   if (tasks.length === 0) {
     return `# Task Benchmark: ${project.title}\n\nBelum ada daftar task yang digenerate.\n`;
@@ -62,10 +104,15 @@ export function buildTasksMarkdown(
       lines.push("");
     }
 
+    const promptWithContext = `${task.antigravityPrompt}${buildTaskContextNote(
+      task,
+      contextExtras
+    )}`;
+
     lines.push(
       "**Prompt Siap Paste:**",
       "```text",
-      task.antigravityPrompt,
+      promptWithContext,
       "```",
       ""
     );
@@ -77,6 +124,8 @@ export function buildTasksMarkdown(
 export async function buildProjectZipBuffer(params: {
   project: PlannerProject;
   latestPrd: PlannerPrdVersion | undefined;
+  latestFlow?: ProjectFlowVersion;
+  latestDesignSpec?: ProjectDesignSpecVersion;
   tasks: PlannerTask[];
   designs?: DesignScreen[];
   selectedDesignVersions?: Record<string, number>;
@@ -85,6 +134,8 @@ export async function buildProjectZipBuffer(params: {
   const {
     project,
     latestPrd,
+    latestFlow,
+    latestDesignSpec,
     tasks,
     designs = [],
     selectedDesignVersions = {},
@@ -96,16 +147,49 @@ export async function buildProjectZipBuffer(params: {
     latestPrd?.markdown ||
     `# PRD: ${project.title}\n\nIde awal:\n${project.idea}\n`;
 
+  const contextExtras = {
+    latestFlow,
+    latestDesignSpec,
+    designs,
+    selectedDesignVersions,
+  };
+
   zip.file("PRD.md", prdContent);
-  zip.file("TASKS.md", buildTasksMarkdown(project, tasks));
+  zip.file(
+    "AGENTS.md",
+    buildAgentsMd({
+      project,
+      latestPrd,
+      latestFlow,
+      latestDesignSpec,
+      designs,
+    })
+  );
+  if (latestFlow) {
+    zip.file("FLOW.md", latestFlow.markdown);
+  }
+  if (latestDesignSpec) {
+    zip.file("DESIGN.md", latestDesignSpec.markdown);
+  }
+  zip.file("TASKS.md", buildTasksMarkdown(project, tasks, contextExtras));
   zip.file(
     "ANTIGRAVITY_START_PROMPT.md",
-    buildAgentKickoffPrompt(project, latestPrd, tasks, preferredAgent)
+    buildAgentKickoffPrompt(
+      project,
+      latestPrd,
+      tasks,
+      preferredAgent,
+      contextExtras
+    )
   );
 
   if (tasks.length > 0) {
     const promptsDir = zip.folder("prompts");
     for (const task of tasks) {
+      const promptWithContext = `${task.antigravityPrompt}${buildTaskContextNote(
+        task,
+        contextExtras
+      )}`;
       const promptDoc = [
         `# ${task.code}: ${task.title}`,
         "",
@@ -117,7 +201,7 @@ export async function buildProjectZipBuffer(params: {
         "## Prompt Siap Paste",
         "",
         "```text",
-        task.antigravityPrompt,
+        promptWithContext,
         "```",
         "",
       ].join("\n");

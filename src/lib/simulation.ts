@@ -5,6 +5,11 @@ import type {
   DesignStylePreset,
   PrdSection,
 } from "@/types/planner";
+import {
+  assembleFlowMarkdown,
+  type FlowGenerationOutput,
+} from "@/lib/flow-engine";
+import type { DesignSpecGenerationOutput } from "@/lib/design-spec-engine";
 import type {
   ClarifyingQuestionsOutput,
   DesignGenerationOutput,
@@ -901,6 +906,173 @@ export function simulateDesignGeneration(params: {
       : `[Mode Template] Prototipe interaktif layar ${params.screenName} (${params.device})`,
     suggestedNextScreens,
     html,
+  };
+}
+
+export function simulateProjectFlow(params: {
+  projectTitle: string;
+  idea: string;
+  prdVersionNumber: number;
+  customInstruction?: string;
+}): FlowGenerationOutput {
+  const domain = detectDomain(params.idea);
+  const title = params.projectTitle || "Proyek Aplikasi";
+
+  const userFlowMermaid =
+    domain === "pos"
+      ? `flowchart TD
+  Start["Buka Kasir (/)"] --> PilihMenu["Pilih Produk & Qty"]
+  PilihMenu --> Keranjang["Ringkasan Keranjang"]
+  Keranjang --> CekBayar{"Uang Cukup?"}
+  CekBayar -->|Tidak| ErrorBayar["Tampilkan Error Nominal"]
+  ErrorBayar --> Keranjang
+  CekBayar -->|Ya| SimpanTransaksi["Simpan Transaksi & Update Stok"]
+  SimpanTransaksi --> Struk["Tampilkan Struk & Riwayat (/history)"]`
+      : domain === "booking"
+      ? `flowchart TD
+  Start["Beranda Jadwal (/)"] --> PilihLayanan["Pilih Layanan & Jam"]
+  PilihLayanan --> IsiData["Isi Nama & No WA"]
+  IsiData --> CekSlot{"Slot Tersedia?"}
+  CekSlot -->|Penuh| PilihUlang["Pesan Bentrok & Pilih Jam Lain"]
+  PilihUlang --> PilihLayanan
+  CekSlot -->|Tersedia| SimpanBooking["Simpan Booking"]
+  SimpanBooking --> Tiket["Tampilkan Kode Booking"]`
+      : `flowchart TD
+  Start["Buka Aplikasi (/)"] --> CekData{"Data Tersedia?"}
+  CekData -->|Kosong| EmptyState["Tampilkan Panduan Aksi Pertama"]
+  CekData -->|Ada| Dashboard["Tampilkan Ringkasan & Daftar"]
+  EmptyState --> FormUtama["Buka Form Tambah Data"]
+  Dashboard --> FormUtama
+  FormUtama --> Validasi{"Input Valid?"}
+  Validasi -->|Tidak| TampilError["Tampilkan Pesan Validasi"]
+  TampilError --> FormUtama
+  Validasi -->|Ya| Simpan["Simpan Data & Update UI"]`;
+
+  const erdMermaid =
+    domain === "pos"
+      ? `erDiagram
+  PRODUCTS ||--o{ ORDER_ITEMS : "termasuk_dalam"
+  ORDERS ||--|{ ORDER_ITEMS : "memiliki"
+  PRODUCTS {
+    string id PK
+    string name
+    int price
+    int stock
+  }
+  ORDERS {
+    string id PK
+    int total_amount
+    int paid_amount
+    int created_at
+  }
+  ORDER_ITEMS {
+    string id PK
+    string order_id FK
+    string product_id FK
+    int qty
+  }`
+      : `erDiagram
+  USERS ||--o{ ITEMS : "mengelola"
+  USERS {
+    string id PK
+    string name
+    string role
+  }
+  ITEMS {
+    string id PK
+    string user_id FK
+    string title
+    string status
+    int created_at
+  }`;
+
+  const routeMapMarkdown = [
+    "| Rute / Halaman | Akses | Fungsi Utama | Aksi Berikutnya |",
+    "| :--- | :--- | :--- | :--- |",
+    `| \`/\` | Publik | Halaman utama ${title} & ringkasan status | Aksi tambah / filter data |`,
+    "| `/detail/[id]` | Publik / Pengelola | Detail entitas & riwayat perubahan | Edit status atau hapus |",
+    "| `/settings` | Pengelola | Pengaturan target/konfigurasi aplikasi | Simpan preferensi |",
+  ].join("\n");
+
+  const summary = params.customInstruction?.trim()
+    ? `[Mode Template] Alur aplikasi & ERD (${params.customInstruction.trim().slice(0, 60)})`
+    : `[Mode Template] Peta alur pengguna, rute halaman, dan ERD untuk ${title}`;
+
+  return {
+    summary,
+    userFlowMermaid,
+    erdMermaid,
+    routeMapMarkdown,
+    markdown: assembleFlowMarkdown({
+      projectTitle: title,
+      prdVersionNumber: params.prdVersionNumber,
+      summary,
+      routeMapMarkdown,
+      userFlowMermaid,
+      erdMermaid,
+    }),
+  };
+}
+
+export function simulateDesignSpec(params: {
+  projectTitle: string;
+  idea: string;
+  stylePreset: DesignStylePreset;
+  prdVersionNumber: number;
+  customInstruction?: string;
+}): DesignSpecGenerationOutput {
+  const title = params.projectTitle || "Proyek Aplikasi";
+  const isDark = params.stylePreset === "dark";
+  const paletteBlock = isDark
+    ? `- Canvas: \`#111317\`\n- Surface: \`#181B21\`\n- Border: \`#2B303B\`\n- Text Primary: \`#F3F4F6\`\n- Text Muted: \`#9CA3AF\`\n- Accent Primary: \`#F97316\` (Hover \`#EA580C\`)`
+    : `- Canvas: \`#F7F6F2\`\n- Surface: \`#FFFFFF\`\n- Border: \`#DDD8CE\`\n- Text Primary: \`#18181B\`\n- Text Muted: \`#565660\`\n- Accent Primary: \`#C2410C\` (Hover \`#9A3412\`)`;
+
+  const markdown = [
+    `# Design System & UI Spec: ${title}`,
+    "",
+    params.prdVersionNumber > 0
+      ? `> [Mode Template] Disusun mengacu PRD Versi ${params.prdVersionNumber}. Untuk spesifikasi mendalam berbasis AI sungguhan, gunakan API key di Settings.`
+      : "> [Mode Template] Spesifikasi desain awal.",
+    "",
+    "## 1. Arah Visual & Anti-Slop Rules",
+    `- Fokus pada kejelasan hierarki aksi utama untuk kasus: ${params.idea.slice(0, 140)}`,
+    "- DILARANG memakai gradasi pelangi generik, shadow berlebihan, atau teks dummy Lorem Ipsum.",
+    "- Semua kontrol interaktif mobile wajib memiliki tinggi minimal 40-44px dan bebas horizontal overflow di 375px.",
+    "",
+    "## 2. Design Tokens",
+    paletteBlock,
+    "- Tipografi: `Plus Jakarta Sans` (UI & Heading) + `JetBrains Mono` (Angka/Kode/Nominal).",
+    "- Radius & Border: `rounded-lg` (8px) untuk kartu, `rounded-md` (6px) untuk tombol & input.",
+    "",
+    "## 3. Inventaris Layar & State Matrix",
+    "| Layar | Komponen Inti | Empty State | Error State |",
+    "| :--- | :--- | :--- | :--- |",
+    "| Beranda (`/`) | Ringkasan hari ini, tombol aksi cepat, filter | Panduan singkat aksi pertama + CTA | Banner error inline dengan tombol Coba Lagi |",
+    "| Detail / Kelola | Daftar item/riwayat, form modal/panel, badge status | Ilustrasi teks ringkas + tombol reset filter | Pesan validasi spesifik per field |",
+    "| Pengaturan | Form preferensi target & notifikasi | Default bawaan aktif | Toast/banner merah kontras AA |",
+  ].join("\n");
+
+  const externalPrompt = [
+    `Buat desain antarmuka web modern untuk aplikasi "${title}" (${params.idea.slice(0, 180)}).`,
+    "",
+    "Ikuti Design System berikut secara ketat (hindari AI slop / tampilan SaaS generik):",
+    paletteBlock,
+    "- Font: Plus Jakarta Sans.",
+    "- Gunakan Bahasa Indonesia natural dengan contoh data realistis.",
+    "- Sediakan loading, empty, dan error state yang rapi serta responsif di mobile 390px dan desktop 1280px.",
+    params.customInstruction?.trim()
+      ? `- Arahan tambahan: ${params.customInstruction.trim()}`
+      : "",
+    "",
+    "Jika menghasilkan HTML preview single-file, buat dalam 1 file HTML5 + Tailwind Play CDN + JavaScript interaktif tanpa window.alert() atau navigasi halaman eksternal.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  return {
+    summary: `[Mode Template] DESIGN.md (${params.stylePreset}) & Prompt UI siap paste untuk AI eksternal`,
+    markdown,
+    externalPrompt,
   };
 }
 

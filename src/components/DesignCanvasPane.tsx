@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { CopyButton } from "@/components/CopyButton";
 import { PlusIcon, TrashIcon } from "@/components/Icons";
 import { ProgressBanner } from "@/components/ProgressBanner";
@@ -11,18 +13,34 @@ import type {
   DesignScreen,
   DesignStylePreset,
   PlannerProject,
+  ProjectDesignSpecVersion,
 } from "@/types/planner";
 
 interface DesignCanvasPaneProps {
   project: PlannerProject;
   designs: DesignScreen[];
+  designSpecs?: ProjectDesignSpecVersion[];
+  latestPrdVersion?: number;
   suggestedScreens: string[];
   selectedDesignVersions: Record<string, number>;
   onSelectDesignVersion: (screenId: string, versionNumber: number) => void;
   preferredAgent: string;
   hasPrd: boolean;
   isBusy: boolean;
+  isSpecBusy?: boolean;
   progress?: ClientProgressState | null;
+  specProgress?: ClientProgressState | null;
+  onGenerateDesignSpec?: (params: {
+    stylePreset: DesignStylePreset;
+    customInstruction?: string;
+  }) => Promise<void>;
+  onImportExternalHtml?: (params: {
+    screenId?: string;
+    screenName?: string;
+    device: DesignDevice;
+    stylePreset: DesignStylePreset;
+    html: string;
+  }) => Promise<string | null>;
   onGenerateScreen: (params: {
     screenName: string;
     customInstruction?: string;
@@ -123,17 +141,33 @@ function buildGuardedSrcDoc(rawHtml: string): string {
 export function DesignCanvasPane({
   project,
   designs,
+  designSpecs = [],
+  latestPrdVersion = 0,
   suggestedScreens,
   selectedDesignVersions,
   onSelectDesignVersion,
   preferredAgent,
   hasPrd,
   isBusy,
+  isSpecBusy = false,
   progress = null,
+  specProgress = null,
+  onGenerateDesignSpec,
+  onImportExternalHtml,
   onGenerateScreen,
   onReviseScreen,
   onDeleteScreen,
 }: DesignCanvasPaneProps) {
+  const [designSubMode, setDesignSubMode] = useState<"spec" | "wireframe">(
+    designs.length > 0 && designSpecs.length === 0 ? "wireframe" : "spec"
+  );
+
+  // Design Spec state
+  const [selectedSpecVer, setSelectedSpecVer] = useState<number | null>(null);
+  const [specStyle, setSpecStyle] = useState<DesignStylePreset>("auto");
+  const [specNote, setSpecNote] = useState("");
+
+  // Wireframe & Preview HTML state
   const [selectedScreenId, setSelectedScreenId] = useState<string | null>(null);
   const [deviceOverride, setDeviceOverride] = useState<DesignDevice | null>(
     null
@@ -145,6 +179,28 @@ export function DesignCanvasPane({
   const canvasWrapperRef = useRef<HTMLDivElement | null>(null);
   const [canvasWidth, setCanvasWidth] = useState(0);
 
+  // New wireframe screen state
+  const [showNewScreenForm, setShowNewScreenForm] = useState(false);
+  const [newScreenName, setNewScreenName] = useState("Beranda");
+  const [newScreenNote, setNewScreenNote] = useState("");
+  const [newDevice, setNewDevice] = useState<DesignDevice>("mobile");
+  const [newStyle, setNewStyle] = useState<DesignStylePreset>("auto");
+
+  // External HTML import state
+  const [showImportForm, setShowImportForm] = useState(false);
+  const [importTargetMode, setImportTargetMode] = useState<"new" | "append">(
+    "new"
+  );
+  const [importScreenName, setImportScreenName] = useState("Beranda Pro");
+  const [importHtml, setImportHtml] = useState("");
+  const [importDevice, setImportDevice] = useState<DesignDevice>("mobile");
+
+  // Revision form state
+  const [revisionInput, setRevisionInput] = useState("");
+  const [revisionStyle, setRevisionStyle] = useState<DesignStylePreset | null>(
+    null
+  );
+
   useEffect(() => {
     const el = canvasWrapperRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -153,20 +209,23 @@ export function DesignCanvasPane({
     const observer = new ResizeObserver(updateWidth);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [designs.length, previewMode]);
+  }, [designs.length, previewMode, designSubMode]);
 
-  // Empty state / New screen form state
-  const [showNewScreenForm, setShowNewScreenForm] = useState(false);
-  const [newScreenName, setNewScreenName] = useState("Beranda");
-  const [newScreenNote, setNewScreenNote] = useState("");
-  const [newDevice, setNewDevice] = useState<DesignDevice>("mobile");
-  const [newStyle, setNewStyle] = useState<DesignStylePreset>("auto");
+  const activeSpec = useMemo(() => {
+    if (designSpecs.length === 0) return undefined;
+    if (selectedSpecVer) {
+      return (
+        designSpecs.find((s) => s.versionNumber === selectedSpecVer) ||
+        designSpecs[0]
+      );
+    }
+    return designSpecs[0];
+  }, [designSpecs, selectedSpecVer]);
 
-  // Revision form state
-  const [revisionInput, setRevisionInput] = useState("");
-  const [revisionStyle, setRevisionStyle] = useState<DesignStylePreset | null>(
-    null
-  );
+  const isSpecOutdated =
+    Boolean(activeSpec) &&
+    latestPrdVersion > 0 &&
+    (activeSpec?.prdVersionNumber || 0) < latestPrdVersion;
 
   const activeScreen =
     designs.find((d) => d.id === selectedScreenId) || designs[0];
@@ -220,6 +279,28 @@ export function DesignCanvasPane({
       setShowNewScreenForm(false);
       setNewScreenName("");
       setNewScreenNote("");
+      setDesignSubMode("wireframe");
+    }
+  };
+
+  const handleImportSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onImportExternalHtml || !importHtml.trim()) return;
+    const importedId = await onImportExternalHtml({
+      screenId:
+        importTargetMode === "append" && activeScreen
+          ? activeScreen.id
+          : undefined,
+      screenName: importScreenName.trim() || "Layar Eksternal",
+      device: importDevice,
+      stylePreset: "auto",
+      html: importHtml.trim(),
+    });
+    if (importedId) {
+      setSelectedScreenId(importedId);
+      setImportHtml("");
+      setShowImportForm(false);
+      setDesignSubMode("wireframe");
     }
   };
 
@@ -236,140 +317,6 @@ export function DesignCanvasPane({
     setMobileSubTab("canvas");
   };
 
-  if (designs.length === 0) {
-    return (
-      <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:p-8 max-w-2xl mx-auto space-y-5">
-        <div className="space-y-1.5">
-          <h2 className="text-lg font-bold text-[var(--text-primary)]">
-            Prototipe UI Interaktif
-          </h2>
-          <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
-            {hasPrd
-              ? "Buat pratinjau HTML interaktif langsung dari PRD sebelum dibawa ke Antigravity."
-              : "Buat pratinjau HTML interaktif untuk layar utama aplikasimu."}
-          </p>
-        </div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void handleCreateScreen(newScreenName || "Beranda", newScreenNote);
-          }}
-          className="space-y-4"
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label
-                htmlFor="init-screen-name"
-                className="block text-xs font-semibold text-[var(--text-secondary)] mb-1"
-              >
-                Nama layar pertama
-              </label>
-              <input
-                id="init-screen-name"
-                type="text"
-                value={newScreenName}
-                onChange={(e) => setNewScreenName(e.target.value)}
-                placeholder="Beranda"
-                className="w-full min-h-[40px] px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="init-screen-style"
-                className="block text-xs font-semibold text-[var(--text-secondary)] mb-1"
-              >
-                Gaya visual
-              </label>
-              <select
-                id="init-screen-style"
-                value={newStyle}
-                onChange={(e) =>
-                  setNewStyle(e.target.value as DesignStylePreset)
-                }
-                className="w-full py-2 px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
-              >
-                <option value="auto">Otomatis dari PRD</option>
-                <option value="clean">Clean Minimal</option>
-                <option value="dark">Dark Workbench</option>
-                <option value="editorial">Warm Editorial</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label
-              htmlFor="init-screen-note"
-              className="block text-xs font-semibold text-[var(--text-secondary)] mb-1"
-            >
-              Catatan fokus (opsional)
-            </label>
-            <input
-              id="init-screen-note"
-              type="text"
-              value={newScreenNote}
-              onChange={(e) => setNewScreenNote(e.target.value)}
-              placeholder="Misal: tonjolkan filter SKKM dan daftar event minggu ini"
-              className="w-full min-h-[40px] px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <div
-              role="radiogroup"
-              aria-label="Perangkat target"
-              className="inline-flex p-0.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)]"
-            >
-              <button
-                type="button"
-                role="radio"
-                aria-checked={newDevice === "mobile"}
-                onClick={() => setNewDevice("mobile")}
-                className={`min-h-[36px] px-3.5 rounded text-xs font-semibold ${
-                  newDevice === "mobile"
-                    ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)]"
-                    : "text-[var(--text-muted)]"
-                }`}
-              >
-                HP (390px)
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={newDevice === "desktop"}
-                onClick={() => setNewDevice("desktop")}
-                className={`min-h-[36px] px-3.5 rounded text-xs font-semibold ${
-                  newDevice === "desktop"
-                    ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)]"
-                    : "text-[var(--text-muted)]"
-                }`}
-              >
-                Desktop (1280px)
-              </button>
-            </div>
-
-            <button
-              type="submit"
-              disabled={isBusy}
-              className="min-h-[42px] px-5 rounded-md text-sm font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60"
-            >
-              {isBusy ? "Merancang Layar..." : "Buat Desain Layar"}
-            </button>
-          </div>
-
-          {isBusy && (
-            <ProgressBanner
-              progress={progress}
-              fallbackLabel="Merancang prototipe HTML interaktif..."
-              compact
-            />
-          )}
-        </form>
-      </div>
-    );
-  }
-
   const frameWidthPx = effectiveDevice === "mobile" ? 390 : 1080;
   const frameHeightPx = effectiveDevice === "mobile" ? 720 : 660;
   const baseScale = zoomPct / 100;
@@ -380,473 +327,1103 @@ export function DesignCanvasPane({
 
   return (
     <div className="space-y-4">
-      {/* Screen Switcher Strip */}
-      <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {designs.map((screen) => {
-              const active = screen.id === activeScreen?.id;
-              return (
-                <div
-                  key={screen.id}
-                  className={`inline-flex items-center rounded-md border transition-colors ${
-                    active
-                      ? "border-[var(--accent-text)] bg-[var(--accent-soft)]"
-                      : "border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedScreenId(screen.id);
-                      setDeviceOverride(null);
-                      setRevisionStyle(null);
-                    }}
-                    className={`min-h-[38px] px-3 text-xs font-semibold ${
-                      active
-                        ? "text-[var(--accent-text)]"
-                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    }`}
-                  >
-                    {screen.name}
-                  </button>
-                  {designs.length > 1 && (
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void onDeleteScreen(screen.id)}
-                      aria-label={`Hapus layar ${screen.name}`}
-                      className="min-h-[38px] px-2 text-[var(--text-muted)] hover:text-[var(--danger)] border-l border-[var(--border-subtle)]"
-                    >
-                      <TrashIcon className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-
-            <button
-              type="button"
-              onClick={() => {
-                setNewScreenName("");
-                setShowNewScreenForm((v) => !v);
-              }}
-              className="inline-flex items-center gap-1 min-h-[38px] px-3 rounded-md text-xs font-semibold border border-dashed border-[var(--border-strong)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
-            >
-              <PlusIcon className="w-3.5 h-3.5" />
-              <span>Tambah Layar</span>
-            </button>
-          </div>
+      {/* Top Design Mode Switcher */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Mode Desain UI"
+          className="inline-flex p-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] self-start"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={designSubMode === "spec"}
+            onClick={() => setDesignSubMode("spec")}
+            className={`min-h-[38px] px-3.5 rounded-md text-xs font-semibold transition-colors ${
+              designSubMode === "spec"
+                ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            Design Spec & Prompt AI ({designSpecs.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={designSubMode === "wireframe"}
+            onClick={() => setDesignSubMode("wireframe")}
+            className={`min-h-[38px] px-3.5 rounded-md text-xs font-semibold transition-colors ${
+              designSubMode === "wireframe"
+                ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            Quick Wireframe & Preview HTML ({designs.length})
+          </button>
         </div>
 
-        {/* Add New Screen Form + Suggested Chips */}
-        {showNewScreenForm && (
-          <div className="pt-3 border-t border-[var(--border-subtle)] space-y-3">
-            {suggestedScreens.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs text-[var(--text-muted)] mr-1">
-                  Saran layar:
-                </span>
-                {suggestedScreens
-                  .filter(
-                    (s) =>
-                      !designs.some(
-                        (d) => d.name.toLowerCase() === s.toLowerCase()
-                      )
-                  )
-                  .map((suggestion) => (
-                    <button
-                      key={suggestion}
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() =>
-                        void handleCreateScreen(
-                          suggestion,
-                          undefined,
-                          effectiveDevice,
-                          effectiveStyle
-                        )
-                      }
-                      className="min-h-[32px] px-2.5 rounded text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]"
-                    >
-                      + {suggestion}
-                    </button>
-                  ))}
-              </div>
-            )}
+        <p className="text-xs text-[var(--text-muted)]">
+          {designSubMode === "spec"
+            ? "Rekomendasi anti-AI-slop: susun DESIGN.md + salin prompt ke Claude Pro / Stitch / v0."
+            : "Uji alur klik cepat di sandbox atau tempel HTML eksternal hasil AI Pro."}
+        </p>
+      </div>
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!newScreenName.trim()) return;
-                void handleCreateScreen(
-                  newScreenName,
-                  newScreenNote,
-                  effectiveDevice,
-                  effectiveStyle
-                );
-              }}
-              className="flex flex-col sm:flex-row gap-2"
+      {/* MODE 1: DESIGN SPEC (DESIGN.md + EXTERNAL PROMPT) */}
+      {designSubMode === "spec" && (
+        <div className="space-y-4">
+          {isSpecOutdated && activeSpec && (
+            <div
+              role="status"
+              className="rounded-lg border border-[var(--warning)]/40 bg-[var(--warning-soft)] px-4 py-3 flex flex-wrap items-center justify-between gap-3"
             >
-              <label htmlFor="add-screen-name" className="sr-only">
-                Nama layar baru
-              </label>
-              <input
-                id="add-screen-name"
-                type="text"
-                value={newScreenName}
-                onChange={(e) => setNewScreenName(e.target.value)}
-                placeholder="Nama layar baru (misal: Detail Event)"
-                className="sm:w-56 min-h-[38px] px-3 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
-              />
-              <label htmlFor="add-screen-note" className="sr-only">
-                Deskripsi layar baru
-              </label>
-              <input
-                id="add-screen-note"
-                type="text"
-                value={newScreenNote}
-                onChange={(e) => setNewScreenNote(e.target.value)}
-                placeholder="Fokus komponen di layar ini (opsional)..."
-                className="flex-1 min-h-[38px] px-3 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
-              />
-              <button
-                type="submit"
-                disabled={isBusy || !newScreenName.trim()}
-                className="min-h-[38px] px-4 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
-              >
-                {isBusy ? "Membuat..." : "Generate"}
-              </button>
-            </form>
-          </div>
-        )}
-      </div>
-
-      {/* Mobile Switcher */}
-      <div className="lg:hidden flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setMobileSubTab("canvas")}
-          aria-pressed={mobileSubTab === "canvas"}
-          className={`flex-1 min-h-[40px] rounded-md text-xs font-semibold border ${
-            mobileSubTab === "canvas"
-              ? "border-[var(--accent-text)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
-              : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
-          }`}
-        >
-          Kanvas Preview
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobileSubTab("chat")}
-          aria-pressed={mobileSubTab === "chat"}
-          className={`flex-1 min-h-[40px] rounded-md text-xs font-semibold border ${
-            mobileSubTab === "chat"
-              ? "border-[var(--accent-text)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
-              : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
-          }`}
-        >
-          Iterasi Desain
-        </button>
-      </div>
-
-      {/* Main Split Design Area */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Left: Revision Chat & Style */}
-        <section
-          aria-label="Iterasi desain"
-          className={`lg:col-span-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-4 ${
-            mobileSubTab === "chat" ? "block" : "hidden lg:block"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-              Iterasi: {activeScreen?.name}
-            </h2>
-            <span className="text-xs text-[var(--text-muted)]">
-              {activeScreen?.versions.length || 0} versi
-            </span>
-          </div>
-
-          {/* Version Log */}
-          <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-            {activeScreen?.versions.map((ver) => {
-              const selected = ver.versionNumber === activeVersion?.versionNumber;
-              return (
+              <p className="text-xs text-[var(--text-primary)]">
+                PRD sudah naik ke <strong>Versi {latestPrdVersion}</strong>, sedangkan DESIGN.md ini dibuat dari{" "}
+                <strong>PRD v{activeSpec.prdVersionNumber}</strong>.
+              </p>
+              {onGenerateDesignSpec && (
                 <button
-                  key={ver.id}
                   type="button"
-                  onClick={() => {
-                    if (activeScreen) {
-                      onSelectDesignVersion(activeScreen.id, ver.versionNumber);
-                    }
-                  }}
-                  className={`w-full text-left p-2.5 rounded-md border text-xs transition-colors ${
-                    selected
-                      ? "border-[var(--accent-text)] bg-[var(--accent-soft)]"
-                      : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]"
-                  }`}
+                  disabled={isSpecBusy}
+                  onClick={() =>
+                    void onGenerateDesignSpec({
+                      stylePreset: activeSpec.stylePreset,
+                      customInstruction: `Sinkronkan DESIGN.md dengan pembaruan PRD v${latestPrdVersion}`,
+                    }).then(() => setSelectedSpecVer(null))
+                  }
+                  className="min-h-[34px] px-3 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60"
                 >
-                  <div className="flex items-center justify-between gap-2 font-semibold text-[var(--text-primary)]">
-                    <span>Versi {ver.versionNumber}</span>
-                    <span className="text-[10px] font-normal text-[var(--text-muted)]">
-                      {new Date(ver.createdAt).toLocaleTimeString("id-ID", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </span>
-                  </div>
-                  <p className="text-[var(--text-secondary)] mt-0.5 line-clamp-2">
-                    {ver.summary}
-                  </p>
+                  {isSpecBusy ? "Menyinkronkan..." : "Sinkronkan DESIGN.md"}
                 </button>
-              );
-            })}
-          </div>
-
-          <form onSubmit={(e) => void handleRevise(e)} className="space-y-3 pt-2 border-t border-[var(--border-subtle)]">
-            <div>
-              <label
-                htmlFor="revise-style-select"
-                className="block text-xs font-medium text-[var(--text-secondary)] mb-1"
-              >
-                Gaya visual
-              </label>
-              <select
-                id="revise-style-select"
-                value={effectiveStyle}
-                onChange={(e) =>
-                  setRevisionStyle(e.target.value as DesignStylePreset)
-                }
-                className="w-full py-2.5 px-2.5 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
-              >
-                <option value="auto">Otomatis</option>
-                <option value="clean">Clean Minimal</option>
-                <option value="dark">Dark Workbench</option>
-                <option value="editorial">Warm Editorial</option>
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="design-revision-input"
-                className="block text-xs font-medium text-[var(--text-secondary)] mb-1"
-              >
-                Minta perubahan desain
-              </label>
-              <textarea
-                id="design-revision-input"
-                rows={3}
-                disabled={isBusy}
-                value={revisionInput}
-                onChange={(e) => setRevisionInput(e.target.value)}
-                placeholder="Misal: tambah tab filter SKKM, rapikan jarak antar kartu, atau ubah jadi 2 kolom..."
-                className="w-full p-2.5 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] resize-none"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={isBusy || !revisionInput.trim()}
-              className="w-full min-h-[40px] px-4 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
-            >
-              {isBusy ? "Memperbarui Desain..." : "Perbarui Desain"}
-            </button>
-
-            {isBusy && (
-              <ProgressBanner
-                progress={progress}
-                fallbackLabel="Memperbarui desain HTML..."
-                compact
-              />
-            )}
-          </form>
-        </section>
-
-        {/* Right: Preview Canvas + Handoff */}
-        <section
-          aria-label="Kanvas preview desain"
-          className={`lg:col-span-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden min-w-0 ${
-            mobileSubTab === "canvas" ? "block" : "hidden lg:block"
-          }`}
-        >
-          {/* Canvas Toolbar */}
-          {isBusy && (
-            <div className="px-4 pt-3">
-              <ProgressBanner
-                progress={progress}
-                fallbackLabel="Menyusun pembaruan prototipe..."
-                compact
-              />
+              )}
             </div>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-[var(--border-subtle)]">
-            <div className="flex flex-wrap items-center gap-2">
-              <div
-                role="radiogroup"
-                aria-label="Viewport preview"
-                className="inline-flex p-0.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)]"
-              >
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={effectiveDevice === "mobile"}
-                  onClick={() => setDeviceOverride("mobile")}
-                  className={`min-h-[34px] px-2.5 rounded text-xs font-semibold ${
-                    effectiveDevice === "mobile"
-                      ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)]"
-                      : "text-[var(--text-muted)]"
-                  }`}
-                >
-                  HP
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={effectiveDevice === "desktop"}
-                  onClick={() => setDeviceOverride("desktop")}
-                  className={`min-h-[34px] px-2.5 rounded text-xs font-semibold ${
-                    effectiveDevice === "desktop"
-                      ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)]"
-                      : "text-[var(--text-muted)]"
-                  }`}
-                >
-                  Desktop
-                </button>
+
+          {!activeSpec ? (
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:p-8 max-w-2xl mx-auto space-y-5">
+              <div className="space-y-1.5">
+                <h2 className="text-lg font-bold text-[var(--text-primary)]">
+                  Design System & Prompt Desain Anti-Slop (DESIGN.md)
+                </h2>
+                <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
+                  Susun spesifikasi token warna HEX, tipografi, inventaris layar, dan state matrix yang akurat, lalu salin prompt siap paste ke{" "}
+                  <strong>Claude Pro, Google AI Studio / Stitch, v0, atau Antigravity</strong>.
+                </p>
               </div>
 
-              <div className="inline-flex items-center gap-1 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-md px-1.5 py-0.5">
-                <label htmlFor="design-zoom-select" className="sr-only">
-                  Zoom preview
-                </label>
-                <select
-                  id="design-zoom-select"
-                  value={zoomPct}
-                  onChange={(e) => setZoomPct(Number(e.target.value))}
-                  className="py-1.5 px-1.5 bg-transparent text-xs font-mono text-[var(--text-primary)]"
+              {onGenerateDesignSpec && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void onGenerateDesignSpec({
+                      stylePreset: specStyle,
+                      customInstruction: specNote,
+                    }).then(() => {
+                      setSpecNote("");
+                      setSelectedSpecVer(null);
+                    });
+                  }}
+                  className="space-y-4"
                 >
-                  {ZOOM_STEPS.map((z) => (
-                    <option key={z} value={z} className="bg-[var(--bg-surface)]">
-                      {z}%
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label
+                        htmlFor="spec-style-init"
+                        className="block text-xs font-semibold text-[var(--text-secondary)] mb-1"
+                      >
+                        Arah gaya visual
+                      </label>
+                      <select
+                        id="spec-style-init"
+                        value={specStyle}
+                        onChange={(e) =>
+                          setSpecStyle(e.target.value as DesignStylePreset)
+                        }
+                        className="w-full h-[40px] py-0 px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                      >
+                        <option value="auto">Otomatis dari Domain PRD</option>
+                        <option value="clean">Clean Minimalist</option>
+                        <option value="dark">Modern Dark Workbench</option>
+                        <option value="editorial">Warm Editorial</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="spec-note-init"
+                        className="block text-xs font-semibold text-[var(--text-secondary)] mb-1"
+                      >
+                        Referensi gaya / catatan (opsional)
+                      </label>
+                      <input
+                        id="spec-note-init"
+                        type="text"
+                        value={specNote}
+                        onChange={(e) => setSpecNote(e.target.value)}
+                        placeholder="Misal: bersih seperti Linear, aksen hijau zamrud"
+                        className="w-full min-h-[40px] px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                      />
+                    </div>
+                  </div>
 
-              <div
-                role="radiogroup"
-                aria-label="Mode kanvas"
-                className="inline-flex p-0.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)]"
-              >
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={previewMode === "preview"}
-                  onClick={() => setPreviewMode("preview")}
-                  className={`min-h-[34px] px-2.5 rounded text-xs font-medium ${
-                    previewMode === "preview"
-                      ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)]"
-                      : "text-[var(--text-muted)]"
-                  }`}
-                >
-                  Preview
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={previewMode === "code"}
-                  onClick={() => setPreviewMode("code")}
-                  className={`min-h-[34px] px-2.5 rounded text-xs font-medium ${
-                    previewMode === "code"
-                      ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)]"
-                      : "text-[var(--text-muted)]"
-                  }`}
-                >
-                  HTML
-                </button>
-              </div>
-            </div>
+                  <button
+                    type="submit"
+                    disabled={isSpecBusy}
+                    className="min-h-[42px] px-5 rounded-md text-sm font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60"
+                  >
+                    {isSpecBusy
+                      ? "Menyusun DESIGN.md..."
+                      : "Generate DESIGN.md & Prompt Desain"}
+                  </button>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {previewMode === "preview" && (
-                <button
-                  type="button"
-                  onClick={() => setIframeResetCounter((n) => n + 1)}
-                  className="min-h-[38px] px-2.5 rounded-md text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                >
-                  Reset
-                </button>
+                  {isSpecBusy && (
+                    <ProgressBanner
+                      progress={specProgress}
+                      fallbackLabel="Menyusun DESIGN.md & Prompt Desain anti-slop..."
+                      compact
+                    />
+                  )}
+                </form>
               )}
-              {activeScreen && activeVersion && (
-                <a
-                  href={`/api/projects/${project.id}/export?format=design-html&screenId=${activeScreen.id}&version=${activeVersion.versionNumber}`}
-                  className="inline-flex items-center min-h-[38px] px-3 rounded-md text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
-                >
-                  Unduh .html
-                </a>
-              )}
-              {uiToCodePrompt && (
-                <CopyButton
-                  text={uiToCodePrompt}
-                  label="Salin Prompt UI-to-Code"
-                  variant="primary"
-                />
-              )}
-            </div>
-          </div>
-
-          {/* Canvas Body */}
-          {previewMode === "code" ? (
-            <div className="p-4 space-y-2 bg-[var(--bg-canvas)]">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-mono text-[var(--text-muted)]">
-                  {activeScreen?.slug}.html (v{activeVersion?.versionNumber})
-                </span>
-                <CopyButton
-                  text={activeVersion?.html || ""}
-                  label="Salin HTML"
-                />
-              </div>
-              <pre className="p-3 rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-secondary)] overflow-auto max-h-[600px] whitespace-pre-wrap">
-                {activeVersion?.html || ""}
-              </pre>
             </div>
           ) : (
-            <div
-              ref={canvasWrapperRef}
-              className="bg-[var(--bg-canvas)] p-4 sm:p-6 overflow-auto min-h-[540px] flex justify-center items-start"
-            >
-              <div
-                style={{
-                  width: `${Math.round(frameWidthPx * scale)}px`,
-                  height: `${Math.round(frameHeightPx * scale)}px`,
-                }}
-                className="shrink-0 relative"
-              >
-                <div
-                  style={{
-                    width: `${frameWidthPx}px`,
-                    height: `${frameHeightPx}px`,
-                    transform: `scale(${scale})`,
-                    transformOrigin: "top left",
-                  }}
-                  className="rounded-xl border border-[var(--border-strong)] bg-white overflow-hidden shadow-lg"
-                >
-                  <iframe
-                    key={`${activeScreen?.id}-${activeVersion?.versionNumber}-${iframeResetCounter}`}
-                    title={`Preview ${activeScreen?.name || "Desain"}`}
-                    sandbox="allow-scripts allow-forms"
-                    srcDoc={guardedSrcDoc}
-                    width={frameWidthPx}
-                    height={frameHeightPx}
-                    className="w-full h-full border-0 block"
+            <div className="space-y-4">
+              {/* Top Spec Bar */}
+              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                  <label htmlFor="spec-version-select" className="sr-only">
+                    Pilih versi Design Spec
+                  </label>
+                  <select
+                    id="spec-version-select"
+                    value={activeSpec.versionNumber}
+                    onChange={(e) => setSelectedSpecVer(Number(e.target.value))}
+                    className="h-[38px] py-0 px-3 rounded-md text-xs font-semibold bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                  >
+                    {designSpecs.map((s) => (
+                      <option key={s.id} value={s.versionNumber}>
+                        DESIGN.md v{s.versionNumber} (PRD v{s.prdVersionNumber})
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-xs text-[var(--text-secondary)] truncate max-w-xl">
+                    {activeSpec.summary}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={`/api/projects/${project.id}/export?format=design-spec`}
+                    className="inline-flex items-center min-h-[38px] px-3 rounded-md text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
+                  >
+                    Unduh DESIGN.md
+                  </a>
+                  <CopyButton
+                    text={activeSpec.markdown}
+                    label="Salin DESIGN.md"
+                  />
+                  <CopyButton
+                    text={activeSpec.externalPrompt}
+                    label="Salin Prompt ke AI Pro"
+                    variant="primary"
                   />
                 </div>
               </div>
+
+              {/* Regenerate Spec Form */}
+              {onGenerateDesignSpec && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void onGenerateDesignSpec({
+                      stylePreset: specStyle,
+                      customInstruction: specNote,
+                    }).then(() => {
+                      setSpecNote("");
+                      setSelectedSpecVer(null);
+                    });
+                  }}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 flex flex-col sm:flex-row gap-2"
+                >
+                  <label htmlFor="spec-style-regen" className="sr-only">
+                    Gaya visual
+                  </label>
+                  <select
+                    id="spec-style-regen"
+                    value={specStyle}
+                    onChange={(e) =>
+                      setSpecStyle(e.target.value as DesignStylePreset)
+                    }
+                    className="sm:w-48 h-[38px] py-0 px-2.5 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                  >
+                    <option value="auto">Gaya: Otomatis</option>
+                    <option value="clean">Clean Minimalist</option>
+                    <option value="dark">Dark Workbench</option>
+                    <option value="editorial">Warm Editorial</option>
+                  </select>
+                  <label htmlFor="spec-note-regen" className="sr-only">
+                    Instruksi pembaruan Design Spec
+                  </label>
+                  <input
+                    id="spec-note-regen"
+                    type="text"
+                    value={specNote}
+                    onChange={(e) => setSpecNote(e.target.value)}
+                    placeholder="Revisi palet warna, font, atau tambah inventaris layar..."
+                    className="flex-1 min-h-[38px] px-3 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isSpecBusy}
+                    className="min-h-[38px] px-4 rounded-md text-xs font-semibold border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] disabled:opacity-60"
+                  >
+                    {isSpecBusy ? "Memperbarui..." : "Generate Ulang"}
+                  </button>
+                </form>
+              )}
+
+              {isSpecBusy && (
+                <ProgressBanner
+                  progress={specProgress}
+                  fallbackLabel="Memperbarui DESIGN.md..."
+                  compact
+                />
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                {/* Left: Copy-paste External AI Pro Prompt */}
+                <section className="lg:col-span-5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                        Prompt Siap Paste (AI Pro)
+                      </h3>
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        Tempel di Claude Pro, Stitch, v0, atau Antigravity. Lalu tempel HTML hasilnya di tab Quick Wireframe & Preview HTML.
+                      </p>
+                    </div>
+                  </div>
+                  <pre className="p-3 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-secondary)] whitespace-pre-wrap overflow-auto max-h-[460px]">
+                    {activeSpec.externalPrompt}
+                  </pre>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDesignSubMode("wireframe");
+                        setShowImportForm(true);
+                      }}
+                      className="min-h-[36px] px-3 rounded-md text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
+                    >
+                      Tempel HTML Hasil AI →
+                    </button>
+                    <CopyButton
+                      text={activeSpec.externalPrompt}
+                      label="Salin Prompt Desain"
+                      variant="primary"
+                    />
+                  </div>
+                </section>
+
+                {/* Right: Rendered DESIGN.md */}
+                <section className="lg:col-span-7 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 min-w-0">
+                  <div className="prd-prose min-w-0">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {activeSpec.markdown}
+                    </ReactMarkdown>
+                  </div>
+                </section>
+              </div>
             </div>
           )}
-        </section>
-      </div>
+        </div>
+      )}
+
+      {/* MODE 2: QUICK WIREFRAME & EXTERNAL HTML PREVIEW */}
+      {designSubMode === "wireframe" && designs.length === 0 && (
+        <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:p-8 max-w-2xl mx-auto space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1.5">
+              <h2 className="text-lg font-bold text-[var(--text-primary)]">
+                Quick Wireframe & Preview HTML
+              </h2>
+              <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
+                {hasPrd
+                  ? "Buat wireframe HTML interaktif cepat dari PRD, atau tempel kode HTML dari Claude Pro / v0 / Stitch."
+                  : "Buat wireframe HTML interaktif cepat atau tempel kode HTML eksternal."}
+              </p>
+            </div>
+            {onImportExternalHtml && (
+              <button
+                type="button"
+                onClick={() => setShowImportForm((v) => !v)}
+                className="min-h-[38px] px-3 rounded-md text-xs font-semibold border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
+              >
+                {showImportForm ? "Tutup Form Import" : "Tempel HTML Eksternal"}
+              </button>
+            )}
+          </div>
+
+          {showImportForm && onImportExternalHtml ? (
+            <form onSubmit={(e) => void handleImportSubmit(e)} className="space-y-3 pt-2 border-t border-[var(--border-subtle)]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="import-init-name"
+                    className="block text-xs font-semibold text-[var(--text-secondary)] mb-1"
+                  >
+                    Nama layar
+                  </label>
+                  <input
+                    id="import-init-name"
+                    type="text"
+                    value={importScreenName}
+                    onChange={(e) => setImportScreenName(e.target.value)}
+                    placeholder="Beranda Pro"
+                    className="w-full min-h-[38px] px-3 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="import-init-device"
+                    className="block text-xs font-semibold text-[var(--text-secondary)] mb-1"
+                  >
+                    Viewport
+                  </label>
+                  <select
+                    id="import-init-device"
+                    value={importDevice}
+                    onChange={(e) =>
+                      setImportDevice(e.target.value as DesignDevice)
+                    }
+                    className="w-full h-[38px] py-0 px-3 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                  >
+                    <option value="mobile">HP (390px)</option>
+                    <option value="desktop">Desktop (1280px)</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label
+                  htmlFor="import-init-html"
+                  className="block text-xs font-semibold text-[var(--text-secondary)] mb-1"
+                >
+                  Tempel kode HTML lengkap dari Claude / v0 / Stitch
+                </label>
+                <textarea
+                  id="import-init-html"
+                  rows={7}
+                  value={importHtml}
+                  onChange={(e) => setImportHtml(e.target.value)}
+                  placeholder="<!DOCTYPE html>..."
+                  className="w-full p-3 rounded-md text-xs font-mono bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={isBusy || importHtml.trim().length < 20}
+                className="min-h-[40px] px-4 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
+              >
+                {isBusy ? "Menyimpan..." : "Simpan & Preview HTML"}
+              </button>
+            </form>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleCreateScreen(
+                  newScreenName || "Beranda",
+                  newScreenNote
+                );
+              }}
+              className="space-y-4"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="init-screen-name"
+                    className="block text-xs font-semibold text-[var(--text-secondary)] mb-1"
+                  >
+                    Nama layar pertama
+                  </label>
+                  <input
+                    id="init-screen-name"
+                    type="text"
+                    value={newScreenName}
+                    onChange={(e) => setNewScreenName(e.target.value)}
+                    placeholder="Beranda"
+                    className="w-full min-h-[40px] px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="init-screen-style"
+                    className="block text-xs font-semibold text-[var(--text-secondary)] mb-1"
+                  >
+                    Gaya visual
+                  </label>
+                  <select
+                    id="init-screen-style"
+                    value={newStyle}
+                    onChange={(e) =>
+                      setNewStyle(e.target.value as DesignStylePreset)
+                    }
+                    className="w-full h-[40px] py-0 px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                  >
+                    <option value="auto">Otomatis dari PRD</option>
+                    <option value="clean">Clean Minimal</option>
+                    <option value="dark">Dark Workbench</option>
+                    <option value="editorial">Warm Editorial</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="init-screen-note"
+                  className="block text-xs font-semibold text-[var(--text-secondary)] mb-1"
+                >
+                  Catatan fokus (opsional)
+                </label>
+                <input
+                  id="init-screen-note"
+                  type="text"
+                  value={newScreenNote}
+                  onChange={(e) => setNewScreenNote(e.target.value)}
+                  placeholder="Misal: tonjolkan filter SKKM dan daftar event minggu ini"
+                  className="w-full min-h-[40px] px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div
+                  role="radiogroup"
+                  aria-label="Perangkat target"
+                  className="inline-flex p-0.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)]"
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={newDevice === "mobile"}
+                    onClick={() => setNewDevice("mobile")}
+                    className={`min-h-[36px] px-3.5 rounded text-xs font-semibold ${
+                      newDevice === "mobile"
+                        ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)]"
+                        : "text-[var(--text-muted)]"
+                    }`}
+                  >
+                    HP (390px)
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={newDevice === "desktop"}
+                    onClick={() => setNewDevice("desktop")}
+                    className={`min-h-[36px] px-3.5 rounded text-xs font-semibold ${
+                      newDevice === "desktop"
+                        ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)]"
+                        : "text-[var(--text-muted)]"
+                    }`}
+                  >
+                    Desktop (1280px)
+                  </button>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isBusy}
+                  className="min-h-[42px] px-5 rounded-md text-sm font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60"
+                >
+                  {isBusy ? "Merancang Wireframe..." : "Buat Quick Wireframe"}
+                </button>
+              </div>
+
+              {isBusy && (
+                <ProgressBanner
+                  progress={progress}
+                  fallbackLabel="Merancang wireframe HTML interaktif..."
+                  compact
+                />
+              )}
+            </form>
+          )}
+        </div>
+      )}
+
+      {designSubMode === "wireframe" && designs.length > 0 && (
+        <div className="space-y-4">
+          {/* Screen Switcher Strip */}
+          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {designs.map((screen) => {
+                  const active = screen.id === activeScreen?.id;
+                  return (
+                    <div
+                      key={screen.id}
+                      className={`inline-flex items-center rounded-md border transition-colors ${
+                        active
+                          ? "border-[var(--accent-text)] bg-[var(--accent-soft)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedScreenId(screen.id);
+                          setDeviceOverride(null);
+                          setRevisionStyle(null);
+                        }}
+                        className={`min-h-[38px] px-3 text-xs font-semibold ${
+                          active
+                            ? "text-[var(--accent-text)]"
+                            : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {screen.name}
+                      </button>
+                      {designs.length > 1 && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void onDeleteScreen(screen.id)}
+                          aria-label={`Hapus layar ${screen.name}`}
+                          className="min-h-[38px] px-2 text-[var(--text-muted)] hover:text-[var(--danger)] border-l border-[var(--border-subtle)]"
+                        >
+                          <TrashIcon className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewScreenName("");
+                    setShowImportForm(false);
+                    setShowNewScreenForm((v) => !v);
+                  }}
+                  className="inline-flex items-center gap-1 min-h-[38px] px-3 rounded-md text-xs font-semibold border border-dashed border-[var(--border-strong)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
+                >
+                  <PlusIcon className="w-3.5 h-3.5" />
+                  <span>Tambah Layar</span>
+                </button>
+
+                {onImportExternalHtml && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowNewScreenForm(false);
+                      setShowImportForm((v) => !v);
+                    }}
+                    className="inline-flex items-center min-h-[38px] px-3 rounded-md text-xs font-semibold border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                  >
+                    Tempel HTML Eksternal
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* External HTML Import Form */}
+            {showImportForm && onImportExternalHtml && (
+              <form
+                onSubmit={(e) => void handleImportSubmit(e)}
+                className="pt-3 border-t border-[var(--border-subtle)] space-y-3"
+              >
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+                    <input
+                      type="radio"
+                      name="import-target"
+                      checked={importTargetMode === "new"}
+                      onChange={() => setImportTargetMode("new")}
+                      className="accent-[var(--accent)]"
+                    />
+                    <span>Sebagai Layar Baru</span>
+                  </label>
+                  {activeScreen && (
+                    <label className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+                      <input
+                        type="radio"
+                        name="import-target"
+                        checked={importTargetMode === "append"}
+                        onChange={() => setImportTargetMode("append")}
+                        className="accent-[var(--accent)]"
+                      />
+                      <span>Versi Baru untuk &ldquo;{activeScreen.name}&rdquo;</span>
+                    </label>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {importTargetMode === "new" && (
+                    <input
+                      type="text"
+                      value={importScreenName}
+                      onChange={(e) => setImportScreenName(e.target.value)}
+                      placeholder="Nama layar (misal: Beranda Claude)"
+                      className="min-h-[38px] px-3 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                    />
+                  )}
+                  <select
+                    value={importDevice}
+                    onChange={(e) =>
+                      setImportDevice(e.target.value as DesignDevice)
+                    }
+                    className="h-[38px] py-0 px-3 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                  >
+                    <option value="mobile">Viewport: HP (390px)</option>
+                    <option value="desktop">Viewport: Desktop (1280px)</option>
+                  </select>
+                </div>
+
+                <textarea
+                  rows={5}
+                  value={importHtml}
+                  onChange={(e) => setImportHtml(e.target.value)}
+                  placeholder="Tempel kode HTML lengkap dari Claude Pro / Google AI Studio / Stitch / v0..."
+                  className="w-full p-3 rounded-md text-xs font-mono bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={isBusy || importHtml.trim().length < 20}
+                    className="min-h-[38px] px-4 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                  >
+                    {isBusy ? "Menyimpan..." : "Simpan & Preview HTML"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowImportForm(false)}
+                    className="min-h-[38px] px-3 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  >
+                    Batal
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Add New Screen Form + Suggested Chips */}
+            {showNewScreenForm && (
+              <div className="pt-3 border-t border-[var(--border-subtle)] space-y-3">
+                {suggestedScreens.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs text-[var(--text-muted)] mr-1">
+                      Saran layar:
+                    </span>
+                    {suggestedScreens
+                      .filter(
+                        (s) =>
+                          !designs.some(
+                            (d) => d.name.toLowerCase() === s.toLowerCase()
+                          )
+                      )
+                      .map((suggestion) => (
+                        <button
+                          key={suggestion}
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            void handleCreateScreen(
+                              suggestion,
+                              undefined,
+                              effectiveDevice,
+                              effectiveStyle
+                            )
+                          }
+                          className="min-h-[32px] px-2.5 rounded text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                        >
+                          + {suggestion}
+                        </button>
+                      ))}
+                  </div>
+                )}
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!newScreenName.trim()) return;
+                    void handleCreateScreen(
+                      newScreenName,
+                      newScreenNote,
+                      effectiveDevice,
+                      effectiveStyle
+                    );
+                  }}
+                  className="flex flex-col sm:flex-row gap-2"
+                >
+                  <label htmlFor="add-screen-name" className="sr-only">
+                    Nama layar baru
+                  </label>
+                  <input
+                    id="add-screen-name"
+                    type="text"
+                    value={newScreenName}
+                    onChange={(e) => setNewScreenName(e.target.value)}
+                    placeholder="Nama layar baru (misal: Detail Event)"
+                    className="sm:w-56 min-h-[38px] px-3 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                  />
+                  <label htmlFor="add-screen-note" className="sr-only">
+                    Deskripsi layar baru
+                  </label>
+                  <input
+                    id="add-screen-note"
+                    type="text"
+                    value={newScreenNote}
+                    onChange={(e) => setNewScreenNote(e.target.value)}
+                    placeholder="Fokus komponen di layar ini (opsional)..."
+                    className="flex-1 min-h-[38px] px-3 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isBusy || !newScreenName.trim()}
+                    className="min-h-[38px] px-4 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                  >
+                    {isBusy ? "Membuat..." : "Generate Wireframe"}
+                  </button>
+                </form>
+              </div>
+            )}
+          </div>
+
+          {/* Mobile Switcher */}
+          <div className="lg:hidden flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileSubTab("canvas")}
+              aria-pressed={mobileSubTab === "canvas"}
+              className={`flex-1 min-h-[40px] rounded-md text-xs font-semibold border ${
+                mobileSubTab === "canvas"
+                  ? "border-[var(--accent-text)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+              }`}
+            >
+              Kanvas Preview
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileSubTab("chat")}
+              aria-pressed={mobileSubTab === "chat"}
+              className={`flex-1 min-h-[40px] rounded-md text-xs font-semibold border ${
+                mobileSubTab === "chat"
+                  ? "border-[var(--accent-text)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+              }`}
+            >
+              Iterasi Wireframe
+            </button>
+          </div>
+
+          {/* Main Split Design Area */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            {/* Left: Revision Chat & Style */}
+            <section
+              aria-label="Iterasi desain"
+              className={`lg:col-span-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-4 ${
+                mobileSubTab === "chat" ? "block" : "hidden lg:block"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
+                <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                  Iterasi: {activeScreen?.name}
+                </h2>
+                <span className="text-xs text-[var(--text-muted)]">
+                  {activeScreen?.versions.length || 0} versi
+                </span>
+              </div>
+
+              {/* Version Log */}
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                {activeScreen?.versions.map((ver) => {
+                  const selected =
+                    ver.versionNumber === activeVersion?.versionNumber;
+                  return (
+                    <button
+                      key={ver.id}
+                      type="button"
+                      onClick={() => {
+                        if (activeScreen) {
+                          onSelectDesignVersion(
+                            activeScreen.id,
+                            ver.versionNumber
+                          );
+                        }
+                      }}
+                      className={`w-full text-left p-2.5 rounded-md border text-xs transition-colors ${
+                        selected
+                          ? "border-[var(--accent-text)] bg-[var(--accent-soft)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 font-semibold text-[var(--text-primary)]">
+                        <span>Versi {ver.versionNumber}</span>
+                        <span className="text-[10px] font-normal text-[var(--text-muted)]">
+                          {new Date(ver.createdAt).toLocaleTimeString("id-ID", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      </div>
+                      <p className="text-[var(--text-secondary)] mt-0.5 line-clamp-2">
+                        {ver.summary}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <form
+                onSubmit={(e) => void handleRevise(e)}
+                className="space-y-3 pt-2 border-t border-[var(--border-subtle)]"
+              >
+                <div>
+                  <label
+                    htmlFor="revise-style-select"
+                    className="block text-xs font-medium text-[var(--text-secondary)] mb-1"
+                  >
+                    Gaya visual
+                  </label>
+                  <select
+                    id="revise-style-select"
+                    value={effectiveStyle}
+                    onChange={(e) =>
+                      setRevisionStyle(e.target.value as DesignStylePreset)
+                    }
+                    className="w-full h-[38px] py-0 px-2.5 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                  >
+                    <option value="auto">Otomatis</option>
+                    <option value="clean">Clean Minimal</option>
+                    <option value="dark">Dark Workbench</option>
+                    <option value="editorial">Warm Editorial</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="design-revision-input"
+                    className="block text-xs font-medium text-[var(--text-secondary)] mb-1"
+                  >
+                    Minta perubahan wireframe
+                  </label>
+                  <textarea
+                    id="design-revision-input"
+                    rows={3}
+                    disabled={isBusy}
+                    value={revisionInput}
+                    onChange={(e) => setRevisionInput(e.target.value)}
+                    placeholder="Misal: tambah tab filter, rapikan jarak antar kartu, atau ubah jadi 2 kolom..."
+                    className="w-full p-2.5 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] resize-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isBusy || !revisionInput.trim()}
+                  className="w-full min-h-[40px] px-4 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                >
+                  {isBusy ? "Memperbarui Wireframe..." : "Perbarui Wireframe"}
+                </button>
+
+                {isBusy && (
+                  <ProgressBanner
+                    progress={progress}
+                    fallbackLabel="Memperbarui wireframe HTML..."
+                    compact
+                  />
+                )}
+              </form>
+            </section>
+
+            {/* Right: Preview Canvas + Handoff */}
+            <section
+              aria-label="Kanvas preview desain"
+              className={`lg:col-span-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden min-w-0 ${
+                mobileSubTab === "canvas" ? "block" : "hidden lg:block"
+              }`}
+            >
+              {isBusy && (
+                <div className="px-4 pt-3">
+                  <ProgressBanner
+                    progress={progress}
+                    fallbackLabel="Menyusun pembaruan prototipe..."
+                    compact
+                  />
+                </div>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-[var(--border-subtle)]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div
+                    role="radiogroup"
+                    aria-label="Viewport preview"
+                    className="inline-flex p-0.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)]"
+                  >
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={effectiveDevice === "mobile"}
+                      onClick={() => setDeviceOverride("mobile")}
+                      className={`min-h-[34px] px-2.5 rounded text-xs font-semibold ${
+                        effectiveDevice === "mobile"
+                          ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)]"
+                          : "text-[var(--text-muted)]"
+                      }`}
+                    >
+                      HP
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={effectiveDevice === "desktop"}
+                      onClick={() => setDeviceOverride("desktop")}
+                      className={`min-h-[34px] px-2.5 rounded text-xs font-semibold ${
+                        effectiveDevice === "desktop"
+                          ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)]"
+                          : "text-[var(--text-muted)]"
+                      }`}
+                    >
+                      Desktop
+                    </button>
+                  </div>
+
+                  <div className="inline-flex items-center gap-1 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-md px-1.5 py-0.5">
+                    <label htmlFor="design-zoom-select" className="sr-only">
+                      Zoom preview
+                    </label>
+                    <select
+                      id="design-zoom-select"
+                      value={zoomPct}
+                      onChange={(e) => setZoomPct(Number(e.target.value))}
+                      className="h-[30px] py-0 px-1.5 bg-transparent text-xs font-mono text-[var(--text-primary)]"
+                    >
+                      {ZOOM_STEPS.map((z) => (
+                        <option
+                          key={z}
+                          value={z}
+                          className="bg-[var(--bg-surface)]"
+                        >
+                          {z}%
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div
+                    role="radiogroup"
+                    aria-label="Mode kanvas"
+                    className="inline-flex p-0.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)]"
+                  >
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={previewMode === "preview"}
+                      onClick={() => setPreviewMode("preview")}
+                      className={`min-h-[34px] px-2.5 rounded text-xs font-medium ${
+                        previewMode === "preview"
+                          ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)]"
+                          : "text-[var(--text-muted)]"
+                      }`}
+                    >
+                      Preview
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={previewMode === "code"}
+                      onClick={() => setPreviewMode("code")}
+                      className={`min-h-[34px] px-2.5 rounded text-xs font-medium ${
+                        previewMode === "code"
+                          ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)]"
+                          : "text-[var(--text-muted)]"
+                      }`}
+                    >
+                      HTML
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {previewMode === "preview" && (
+                    <button
+                      type="button"
+                      onClick={() => setIframeResetCounter((n) => n + 1)}
+                      className="min-h-[38px] px-2.5 rounded-md text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    >
+                      Reset
+                    </button>
+                  )}
+                  {activeScreen && activeVersion && (
+                    <a
+                      href={`/api/projects/${project.id}/export?format=design-html&screenId=${activeScreen.id}&version=${activeVersion.versionNumber}`}
+                      className="inline-flex items-center min-h-[38px] px-3 rounded-md text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
+                    >
+                      Unduh .html
+                    </a>
+                  )}
+                  {uiToCodePrompt && (
+                    <CopyButton
+                      text={uiToCodePrompt}
+                      label="Salin Prompt UI-to-Code"
+                      variant="primary"
+                    />
+                  )}
+                </div>
+              </div>
+
+              {/* Canvas Body */}
+              {previewMode === "code" ? (
+                <div className="p-4 space-y-2 bg-[var(--bg-canvas)]">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-mono text-[var(--text-muted)]">
+                      {activeScreen?.slug}.html (v{activeVersion?.versionNumber})
+                    </span>
+                    <CopyButton
+                      text={activeVersion?.html || ""}
+                      label="Salin HTML"
+                    />
+                  </div>
+                  <pre className="p-3 rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-secondary)] overflow-auto max-h-[600px] whitespace-pre-wrap">
+                    {activeVersion?.html || ""}
+                  </pre>
+                </div>
+              ) : (
+                <div
+                  ref={canvasWrapperRef}
+                  className="bg-[var(--bg-canvas)] p-4 sm:p-6 overflow-auto min-h-[540px] flex justify-center items-start"
+                >
+                  <div
+                    style={{
+                      width: `${Math.round(frameWidthPx * scale)}px`,
+                      height: `${Math.round(frameHeightPx * scale)}px`,
+                    }}
+                    className="shrink-0 relative"
+                  >
+                    <div
+                      style={{
+                        width: `${frameWidthPx}px`,
+                        height: `${frameHeightPx}px`,
+                        transform: `scale(${scale})`,
+                        transformOrigin: "top left",
+                      }}
+                      className="rounded-xl border border-[var(--border-strong)] bg-white overflow-hidden shadow-lg"
+                    >
+                      <iframe
+                        key={`${activeScreen?.id}-${activeVersion?.versionNumber}-${iframeResetCounter}`}
+                        title={`Preview ${activeScreen?.name || "Desain"}`}
+                        sandbox="allow-scripts allow-forms"
+                        srcDoc={guardedSrcDoc}
+                        width={frameWidthPx}
+                        height={frameHeightPx}
+                        className="w-full h-full border-0 block"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
