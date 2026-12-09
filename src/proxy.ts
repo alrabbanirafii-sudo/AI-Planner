@@ -26,7 +26,7 @@ function getRateLimitRule(
   }
   if (
     method === "POST" &&
-    (/^\/api\/projects\/[^/]+\/(clarify|chat|tasks\/generate|tasks\/enrich|designs\/generate)$/.test(
+    (/^\/api\/projects\/[^/]+\/(clarify|chat|tasks\/generate|tasks\/enrich|designs\/generate|designs\/import|flows\/generate|design-specs\/generate)$/.test(
       pathname
     ) ||
       /^\/api\/designs\/[^/]+\/revise$/.test(pathname) ||

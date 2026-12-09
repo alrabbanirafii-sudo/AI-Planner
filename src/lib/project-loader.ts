@@ -2,17 +2,21 @@ import { asc, desc, eq, inArray } from "drizzle-orm";
 import { getDb, getOrCreateSettings } from "@/db";
 import {
   designScreens,
+  designSpecs,
   designVersions,
   messages,
   prdVersions,
+  projectFlows,
   projects,
   tasks,
 } from "@/db/schema";
 import {
   serializeDesignScreen,
+  serializeDesignSpec,
   serializeMessage,
   serializePrdVersion,
   serializeProject,
+  serializeProjectFlow,
   serializeSettings,
   serializeTask,
 } from "@/lib/serializers";
@@ -57,6 +61,20 @@ export function loadProjectBundle(projectId: string) {
     .orderBy(asc(designScreens.orderIndex))
     .all();
 
+  const flowRows = db
+    .select()
+    .from(projectFlows)
+    .where(eq(projectFlows.projectId, projectId))
+    .orderBy(desc(projectFlows.versionNumber))
+    .all();
+
+  const designSpecRows = db
+    .select()
+    .from(designSpecs)
+    .where(eq(designSpecs.projectId, projectId))
+    .orderBy(desc(designSpecs.versionNumber))
+    .all();
+
   const screenIds = screenRows.map((s) => s.id);
   const versionRows =
     screenIds.length > 0
@@ -85,6 +103,8 @@ export function loadProjectBundle(projectId: string) {
     designs: screenRows.map((screen) =>
       serializeDesignScreen(screen, versionsByScreen.get(screen.id) || [])
     ),
+    flows: flowRows.map(serializeProjectFlow),
+    designSpecs: designSpecRows.map(serializeDesignSpec),
     settings: serializeSettings(settingsRow),
   };
 }
