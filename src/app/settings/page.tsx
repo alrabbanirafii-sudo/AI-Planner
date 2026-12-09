@@ -553,8 +553,8 @@ function McpIntegrationCard() {
       aria-labelledby="mcp-section-title"
       className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+        <div className="space-y-1 min-w-0 flex-1">
           <h2
             id="mcp-section-title"
             className="text-sm font-semibold text-[var(--text-primary)]"
@@ -569,12 +569,17 @@ function McpIntegrationCard() {
           text={mcpConfigJson}
           label="Salin mcp_config.json"
           variant="primary"
+          className="shrink-0 whitespace-nowrap self-start"
         />
       </div>
 
       <div className="space-y-1.5">
         <span className="text-[11px] font-medium text-[var(--text-muted)]">
-          Tambahkan blok ini ke konfigurasi MCP client kamu (`mcp_config.json`):
+          Tambahkan blok ini ke konfigurasi MCP client kamu (
+          <code className="font-mono text-[var(--text-secondary)]">
+            mcp_config.json
+          </code>
+          ):
         </span>
         <pre className="p-3 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-secondary)] overflow-x-auto">
           {mcpConfigJson}
@@ -602,11 +607,15 @@ function McpIntegrationCard() {
         ))}
       </div>
 
-      <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <p className="text-xs text-[var(--text-secondary)] font-mono">
+      <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <p className="text-xs text-[var(--text-secondary)] font-mono min-w-0">
           {samplePrompt}
         </p>
-        <CopyButton text={samplePrompt} label="Salin Contoh Prompt" />
+        <CopyButton
+          text={samplePrompt}
+          label="Salin Contoh Prompt"
+          className="shrink-0 whitespace-nowrap"
+        />
       </div>
     </section>
   );
