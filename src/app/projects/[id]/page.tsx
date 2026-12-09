@@ -912,7 +912,7 @@ function ProjectWorkspaceContent({
             tabIndex={activeTab === "plan" ? 0 : -1}
             onClick={() => setActiveTab("plan")}
             onKeyDown={(e) => handleTabKeyDown(e, "plan")}
-            className={`min-h-[40px] px-3.5 rounded-md text-xs sm:text-sm font-semibold transition-colors ${
+            className={`min-h-[40px] px-3.5 rounded-md text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
               activeTab === "plan"
                 ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -929,7 +929,7 @@ function ProjectWorkspaceContent({
             tabIndex={activeTab === "flow" ? 0 : -1}
             onClick={() => setActiveTab("flow")}
             onKeyDown={(e) => handleTabKeyDown(e, "flow")}
-            className={`min-h-[40px] px-3.5 rounded-md text-xs sm:text-sm font-semibold transition-colors inline-flex items-center gap-1.5 ${
+            className={`min-h-[40px] px-3.5 rounded-md text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors inline-flex items-center gap-1.5 ${
               activeTab === "flow"
                 ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -952,7 +952,7 @@ function ProjectWorkspaceContent({
             tabIndex={activeTab === "design" ? 0 : -1}
             onClick={() => setActiveTab("design")}
             onKeyDown={(e) => handleTabKeyDown(e, "design")}
-            className={`min-h-[40px] px-3.5 rounded-md text-xs sm:text-sm font-semibold transition-colors inline-flex items-center gap-1.5 ${
+            className={`min-h-[40px] px-3.5 rounded-md text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors inline-flex items-center gap-1.5 ${
               activeTab === "design"
                 ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -975,7 +975,7 @@ function ProjectWorkspaceContent({
             tabIndex={activeTab === "tasks" ? 0 : -1}
             onClick={() => setActiveTab("tasks")}
             onKeyDown={(e) => handleTabKeyDown(e, "tasks")}
-            className={`min-h-[40px] px-3.5 rounded-md text-xs sm:text-sm font-semibold transition-colors ${
+            className={`min-h-[40px] px-3.5 rounded-md text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
               activeTab === "tasks"
                 ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"

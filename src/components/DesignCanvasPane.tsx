@@ -339,7 +339,7 @@ export function DesignCanvasPane({
             role="tab"
             aria-selected={designSubMode === "spec"}
             onClick={() => setDesignSubMode("spec")}
-            className={`min-h-[38px] px-3.5 rounded-md text-xs font-semibold transition-colors ${
+            className={`min-h-[38px] px-3.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
               designSubMode === "spec"
                 ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -352,7 +352,7 @@ export function DesignCanvasPane({
             role="tab"
             aria-selected={designSubMode === "wireframe"}
             onClick={() => setDesignSubMode("wireframe")}
-            className={`min-h-[38px] px-3.5 rounded-md text-xs font-semibold transition-colors ${
+            className={`min-h-[38px] px-3.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
               designSubMode === "wireframe"
                 ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -439,7 +439,7 @@ export function DesignCanvasPane({
                         onChange={(e) =>
                           setSpecStyle(e.target.value as DesignStylePreset)
                         }
-                        className="w-full h-[40px] py-0 px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                        className="w-full py-2.5 px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
                       >
                         <option value="auto">Otomatis dari Domain PRD</option>
                         <option value="clean">Clean Minimalist</option>
@@ -497,7 +497,7 @@ export function DesignCanvasPane({
                     id="spec-version-select"
                     value={activeSpec.versionNumber}
                     onChange={(e) => setSelectedSpecVer(Number(e.target.value))}
-                    className="h-[38px] py-0 px-3 rounded-md text-xs font-semibold bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                    className="py-2 px-3 rounded-md text-xs font-semibold bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
                   >
                     {designSpecs.map((s) => (
                       <option key={s.id} value={s.versionNumber}>
@@ -513,7 +513,7 @@ export function DesignCanvasPane({
                 <div className="flex flex-wrap items-center gap-2">
                   <a
                     href={`/api/projects/${project.id}/export?format=design-spec`}
-                    className="inline-flex items-center min-h-[38px] px-3 rounded-md text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
+                    className="inline-flex items-center min-h-[38px] px-3 rounded-md text-xs font-medium whitespace-nowrap border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
                   >
                     Unduh DESIGN.md
                   </a>
@@ -553,7 +553,7 @@ export function DesignCanvasPane({
                     onChange={(e) =>
                       setSpecStyle(e.target.value as DesignStylePreset)
                     }
-                    className="sm:w-48 h-[38px] py-0 px-2.5 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                    className="sm:w-48 py-2 px-2.5 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
                   >
                     <option value="auto">Gaya: Otomatis</option>
                     <option value="clean">Clean Minimalist</option>
@@ -695,7 +695,7 @@ export function DesignCanvasPane({
                     onChange={(e) =>
                       setImportDevice(e.target.value as DesignDevice)
                     }
-                    className="w-full h-[38px] py-0 px-3 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                    className="w-full py-2 px-3 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
                   >
                     <option value="mobile">HP (390px)</option>
                     <option value="desktop">Desktop (1280px)</option>
@@ -768,7 +768,7 @@ export function DesignCanvasPane({
                     onChange={(e) =>
                       setNewStyle(e.target.value as DesignStylePreset)
                     }
-                    className="w-full h-[40px] py-0 px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                    className="w-full py-2.5 px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
                   >
                     <option value="auto">Otomatis dari PRD</option>
                     <option value="clean">Clean Minimal</option>
@@ -971,7 +971,7 @@ export function DesignCanvasPane({
                     onChange={(e) =>
                       setImportDevice(e.target.value as DesignDevice)
                     }
-                    className="h-[38px] py-0 px-3 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                    className="py-2 px-3 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
                   >
                     <option value="mobile">Viewport: HP (390px)</option>
                     <option value="desktop">Viewport: Desktop (1280px)</option>
@@ -1190,7 +1190,7 @@ export function DesignCanvasPane({
                     onChange={(e) =>
                       setRevisionStyle(e.target.value as DesignStylePreset)
                     }
-                    className="w-full h-[38px] py-0 px-2.5 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                    className="w-full py-2 px-2.5 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
                   >
                     <option value="auto">Otomatis</option>
                     <option value="clean">Clean Minimal</option>
@@ -1294,7 +1294,7 @@ export function DesignCanvasPane({
                       id="design-zoom-select"
                       value={zoomPct}
                       onChange={(e) => setZoomPct(Number(e.target.value))}
-                      className="h-[30px] py-0 px-1.5 bg-transparent text-xs font-mono text-[var(--text-primary)]"
+                      className="py-1.5 px-1.5 bg-transparent text-xs font-mono text-[var(--text-primary)]"
                     >
                       {ZOOM_STEPS.map((z) => (
                         <option
@@ -1355,7 +1355,7 @@ export function DesignCanvasPane({
                   {activeScreen && activeVersion && (
                     <a
                       href={`/api/projects/${project.id}/export?format=design-html&screenId=${activeScreen.id}&version=${activeVersion.versionNumber}`}
-                      className="inline-flex items-center min-h-[38px] px-3 rounded-md text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
+                      className="inline-flex items-center min-h-[38px] px-3 rounded-md text-xs font-medium whitespace-nowrap border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
                     >
                       Unduh .html
                     </a>

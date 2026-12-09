@@ -45,10 +45,48 @@ export function MermaidDiagram({ code, title }: MermaidDiagramProps) {
       try {
         const mermaidMod = await import("mermaid");
         const mermaid = mermaidMod.default;
+        const isLight = themeKey === "light";
         mermaid.initialize({
           startOnLoad: false,
           securityLevel: "strict",
-          theme: themeKey === "light" ? "default" : "dark",
+          theme: "base",
+          themeVariables: isLight
+            ? {
+                darkMode: false,
+                background: "#f7f6f2",
+                primaryColor: "#ffffff",
+                primaryTextColor: "#18181b",
+                primaryBorderColor: "#64748b",
+                secondaryColor: "#efece5",
+                secondaryTextColor: "#18181b",
+                secondaryBorderColor: "#94a3b8",
+                tertiaryColor: "#fff7ed",
+                tertiaryTextColor: "#18181b",
+                tertiaryBorderColor: "#c2410c",
+                lineColor: "#334155",
+                textColor: "#18181b",
+                edgeLabelBackground: "#ffffff",
+                clusterBkg: "#f1f5f9",
+                clusterBorder: "#94a3b8",
+              }
+            : {
+                darkMode: true,
+                background: "#111317",
+                primaryColor: "#20242c",
+                primaryTextColor: "#f3f4f6",
+                primaryBorderColor: "#6b768b",
+                secondaryColor: "#181b21",
+                secondaryTextColor: "#f3f4f6",
+                secondaryBorderColor: "#4b5563",
+                tertiaryColor: "#2b211a",
+                tertiaryTextColor: "#f3f4f6",
+                tertiaryBorderColor: "#fb923c",
+                lineColor: "#9ca3af",
+                textColor: "#f3f4f6",
+                edgeLabelBackground: "#181b21",
+                clusterBkg: "#181b21",
+                clusterBorder: "#2b303b",
+              },
           fontFamily: "var(--font-sans), ui-sans-serif, system-ui, sans-serif",
         });
 

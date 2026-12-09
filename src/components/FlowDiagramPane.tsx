@@ -146,7 +146,7 @@ export function FlowDiagramPane({
             id="flow-version-select"
             value={activeFlow.versionNumber}
             onChange={(e) => setSelectedVersion(Number(e.target.value))}
-            className="h-[38px] py-0 px-3 rounded-md text-xs font-semibold bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+            className="py-2 px-3 rounded-md text-xs font-semibold bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
           >
             {flows.map((f) => (
               <option key={f.id} value={f.versionNumber}>
