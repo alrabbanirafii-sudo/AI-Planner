@@ -1,8 +1,10 @@
 import type {
   designScreens,
+  designSpecs,
   designVersions,
   messages,
   prdVersions,
+  projectFlows,
   projects,
   settings,
   tasks,
@@ -22,6 +24,8 @@ import type {
   PlannerProject,
   PlannerTask,
   PrdSection,
+  ProjectDesignSpecVersion,
+  ProjectFlowVersion,
   ProjectStatus,
   ProviderId,
   PublicSettings,
@@ -37,6 +41,8 @@ type PrdVersionRow = typeof prdVersions.$inferSelect;
 type TaskRow = typeof tasks.$inferSelect;
 type DesignScreenRow = typeof designScreens.$inferSelect;
 type DesignVersionRow = typeof designVersions.$inferSelect;
+type ProjectFlowRow = typeof projectFlows.$inferSelect;
+type DesignSpecRow = typeof designSpecs.$inferSelect;
 
 export function safeJsonParse<T>(raw: string, fallback: T): T {
   try {
@@ -212,5 +218,40 @@ export function serializeDesignScreen(
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     versions: versions.map(serializeDesignVersion),
+  };
+}
+
+export function serializeProjectFlow(row: ProjectFlowRow): ProjectFlowVersion {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    prdVersionNumber: row.prdVersionNumber,
+    versionNumber: row.versionNumber,
+    summary: row.summary,
+    userFlowMermaid: row.userFlowMermaid,
+    erdMermaid: row.erdMermaid,
+    routeMapMarkdown: row.routeMapMarkdown,
+    markdown: row.markdown,
+    createdAt: row.createdAt,
+  };
+}
+
+export function serializeDesignSpec(
+  row: DesignSpecRow
+): ProjectDesignSpecVersion {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    prdVersionNumber: row.prdVersionNumber,
+    versionNumber: row.versionNumber,
+    stylePreset: (
+      ["auto", "clean", "dark", "editorial"].includes(row.stylePreset)
+        ? row.stylePreset
+        : "auto"
+    ) as DesignStylePreset,
+    summary: row.summary,
+    markdown: row.markdown,
+    externalPrompt: row.externalPrompt,
+    createdAt: row.createdAt,
   };
 }

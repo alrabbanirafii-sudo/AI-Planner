@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   buildAgentKickoffPrompt,
+  buildAgentsMd,
   buildProjectZipBuffer,
   buildTasksMarkdown,
   slugifyFilename,
@@ -23,7 +24,10 @@ export async function GET(
     );
   }
 
-  const { project, prdVersions, tasks, designs, settings } = bundle;
+  const { project, prdVersions, tasks, designs, flows, designSpecs, settings } =
+    bundle;
+  const latestFlow = flows[0];
+  const latestDesignSpec = designSpecs[0];
   const parsedVersion = versionParam ? Number(versionParam) : NaN;
   const targetPrd =
     Number.isFinite(parsedVersion) && parsedVersion > 0
@@ -72,8 +76,52 @@ export async function GET(
     });
   }
 
+  if (format === "flow") {
+    const content =
+      latestFlow?.markdown ||
+      `# App Flow: ${project.title}\n\nBelum ada diagram alur yang digenerate.\n`;
+    return new NextResponse(content, {
+      headers: {
+        "Content-Type": "text/markdown; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${slug}-FLOW.md"`,
+      },
+    });
+  }
+
+  if (format === "design-spec") {
+    const content =
+      latestDesignSpec?.markdown ||
+      `# Design Spec: ${project.title}\n\nBelum ada spesifikasi DESIGN.md yang digenerate.\n`;
+    return new NextResponse(content, {
+      headers: {
+        "Content-Type": "text/markdown; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${slug}-DESIGN.md"`,
+      },
+    });
+  }
+
+  if (format === "agents-md") {
+    const content = buildAgentsMd({
+      project,
+      latestPrd: targetPrd,
+      latestFlow,
+      latestDesignSpec,
+      designs,
+    });
+    return new NextResponse(content, {
+      headers: {
+        "Content-Type": "text/markdown; charset=utf-8",
+        "Content-Disposition": `attachment; filename="AGENTS.md"`,
+      },
+    });
+  }
+
   if (format === "tasks") {
-    const content = buildTasksMarkdown(project, tasks);
+    const content = buildTasksMarkdown(project, tasks, {
+      latestFlow,
+      latestDesignSpec,
+      designs,
+    });
     return new NextResponse(content, {
       headers: {
         "Content-Type": "text/markdown; charset=utf-8",
@@ -87,7 +135,8 @@ export async function GET(
       project,
       targetPrd,
       tasks,
-      settings.preferredAgent
+      settings.preferredAgent,
+      { latestFlow, latestDesignSpec, designs }
     );
     return new NextResponse(content, {
       headers: {
@@ -111,6 +160,8 @@ export async function GET(
     const zipBuffer = await buildProjectZipBuffer({
       project,
       latestPrd: targetPrd,
+      latestFlow,
+      latestDesignSpec,
       tasks,
       designs,
       selectedDesignVersions,

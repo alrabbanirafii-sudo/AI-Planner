@@ -14,6 +14,7 @@ import remarkGfm from "remark-gfm";
 import { useAppShell } from "@/components/AppShell";
 import { ClarifyingCard } from "@/components/ClarifyingCard";
 import { DesignCanvasPane } from "@/components/DesignCanvasPane";
+import { FlowDiagramPane } from "@/components/FlowDiagramPane";
 import { PrdDocumentPane } from "@/components/PrdDocumentPane";
 import { ProgressBanner } from "@/components/ProgressBanner";
 import { TaskBenchmarkPane } from "@/components/TaskBenchmarkPane";
@@ -32,6 +33,8 @@ import type {
   PlannerProject,
   PlannerTask,
   PrdSection,
+  ProjectDesignSpecVersion,
+  ProjectFlowVersion,
   PublicSettings,
   TaskStatus,
 } from "@/types/planner";
@@ -42,15 +45,19 @@ interface ProjectBundleResponse {
   prdVersions: PlannerPrdVersion[];
   tasks: PlannerTask[];
   designs: DesignScreen[];
+  flows?: ProjectFlowVersion[];
+  designSpecs?: ProjectDesignSpecVersion[];
   settings: PublicSettings;
 }
+
+type WorkspaceTab = "plan" | "flow" | "design" | "tasks";
 
 function ProjectWorkspaceContent({
   projectId,
   initialTab,
 }: {
   projectId: string;
-  initialTab: "plan" | "design" | "tasks";
+  initialTab: WorkspaceTab;
 }) {
   const router = useRouter();
   const { refreshProjects } = useAppShell();
@@ -59,7 +66,7 @@ function ProjectWorkspaceContent({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<"plan" | "design" | "tasks">(
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(
     initialTab
   );
   const [mobileSplitView, setMobileSplitView] = useState<"chat" | "prd">(
@@ -71,7 +78,7 @@ function ProjectWorkspaceContent({
     "revise_prd"
   );
   const [busyAction, setBusyAction] = useState<
-    "clarify" | "chat" | "tasks" | "design" | "rename" | null
+    "clarify" | "chat" | "tasks" | "design" | "flow" | "design_spec" | "rename" | null
   >(null);
   const [progressState, setProgressState] =
     useState<ClientProgressState | null>(null);
@@ -436,13 +443,9 @@ function ProjectWorkspaceContent({
 
   const handleTabKeyDown = (
     e: React.KeyboardEvent,
-    tab: "plan" | "design" | "tasks"
+    tab: WorkspaceTab
   ) => {
-    const order: Array<"plan" | "design" | "tasks"> = [
-      "plan",
-      "design",
-      "tasks",
-    ];
+    const order: WorkspaceTab[] = ["plan", "flow", "design", "tasks"];
     const idx = order.indexOf(tab);
     if (e.key === "ArrowRight") {
       e.preventDefault();
@@ -450,6 +453,120 @@ function ProjectWorkspaceContent({
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
       setActiveTab(order[(idx - 1 + order.length) % order.length]);
+    }
+  };
+
+  const handleGenerateFlow = async (
+    customInstruction?: string,
+    useSimulation = false
+  ) => {
+    setBusyAction("flow");
+    setProgressState({
+      step: 1,
+      total: 2,
+      label: "Memetakan User Flow & Database ERD (Mermaid)...",
+    });
+    setActionError(null);
+    setNeedsSimulationFallback(null);
+
+    try {
+      const data = await postWithProgress<ProjectBundleResponse>(
+        `/api/projects/${projectId}/flows/generate`,
+        { customInstruction, useSimulation },
+        (state) => setProgressState(state)
+      );
+      setBundle(data);
+      await refreshProjects();
+    } catch (err) {
+      if (err instanceof ClientApiError) {
+        if (err.code === "API_KEY_REQUIRED" || err.status === 429 || err.status === 503) {
+          setNeedsSimulationFallback(() => () => {
+            void handleGenerateFlow(customInstruction, true);
+          });
+        }
+        setActionError(
+          err.userMessage || err.code || "Gagal menyusun App Flow & ERD."
+        );
+        return;
+      }
+      setActionError("Koneksi gagal saat menyusun App Flow.");
+    } finally {
+      setBusyAction(null);
+      setProgressState(null);
+    }
+  };
+
+  const handleGenerateDesignSpec = async (
+    params: { stylePreset: DesignStylePreset; customInstruction?: string },
+    useSimulation = false
+  ) => {
+    setBusyAction("design_spec");
+    setProgressState({
+      step: 1,
+      total: 2,
+      label: "Menyusun DESIGN.md & Prompt Desain anti-slop...",
+    });
+    setActionError(null);
+    setNeedsSimulationFallback(null);
+
+    try {
+      const data = await postWithProgress<ProjectBundleResponse>(
+        `/api/projects/${projectId}/design-specs/generate`,
+        { ...params, useSimulation },
+        (state) => setProgressState(state)
+      );
+      setBundle(data);
+      await refreshProjects();
+    } catch (err) {
+      if (err instanceof ClientApiError) {
+        if (err.code === "API_KEY_REQUIRED" || err.status === 429 || err.status === 503) {
+          setNeedsSimulationFallback(() => () => {
+            void handleGenerateDesignSpec(params, true);
+          });
+        }
+        setActionError(
+          err.userMessage || err.code || "Gagal menyusun DESIGN.md."
+        );
+        return;
+      }
+      setActionError("Koneksi gagal saat menyusun DESIGN.md.");
+    } finally {
+      setBusyAction(null);
+      setProgressState(null);
+    }
+  };
+
+  const handleImportExternalHtml = async (params: {
+    screenId?: string;
+    screenName?: string;
+    device: DesignDevice;
+    stylePreset: DesignStylePreset;
+    html: string;
+  }): Promise<string | null> => {
+    setBusyAction("design");
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/designs/import`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(params),
+      });
+      const data = (await res.json()) as ProjectBundleResponse & {
+        importedScreenId?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setActionError(data.error || "Gagal mengimpor HTML eksternal.");
+        return null;
+      }
+      setBundle(data);
+      await refreshProjects();
+      return data.importedScreenId || null;
+    } catch {
+      setActionError("Koneksi gagal saat menyimpan HTML eksternal.");
+      return null;
+    } finally {
+      setBusyAction(null);
     }
   };
 
@@ -670,9 +787,27 @@ function ProjectWorkspaceContent({
     );
   }
 
-  const { project, messages, prdVersions, tasks, designs = [], settings } = bundle;
+  const {
+    project,
+    messages,
+    prdVersions,
+    tasks,
+    designs = [],
+    flows = [],
+    designSpecs = [],
+    settings,
+  } = bundle;
   const preferredAgent = settings.preferredAgent || "Antigravity";
   const hasPrd = prdVersions.length > 0;
+  const latestPrdVersion = prdVersions[0]?.versionNumber || 0;
+  const flowOutdated =
+    flows.length > 0 &&
+    latestPrdVersion > 0 &&
+    flows[0].prdVersionNumber < latestPrdVersion;
+  const designSpecOutdated =
+    designSpecs.length > 0 &&
+    latestPrdVersion > 0 &&
+    designSpecs[0].prdVersionNumber < latestPrdVersion;
   const doneCount = tasks.filter((t) => t.status === "done").length;
   const designVersionsQuery = Object.entries(selectedDesignVersions)
     .map(([sId, vNum]) => `${sId}:${vNum}`)
@@ -777,7 +912,7 @@ function ProjectWorkspaceContent({
             tabIndex={activeTab === "plan" ? 0 : -1}
             onClick={() => setActiveTab("plan")}
             onKeyDown={(e) => handleTabKeyDown(e, "plan")}
-            className={`min-h-[40px] px-3.5 rounded-md text-xs sm:text-sm font-semibold transition-colors ${
+            className={`min-h-[40px] px-3.5 rounded-md text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
               activeTab === "plan"
                 ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -788,19 +923,48 @@ function ProjectWorkspaceContent({
           <button
             type="button"
             role="tab"
+            id="tab-flow"
+            aria-selected={activeTab === "flow"}
+            aria-controls="panel-flow"
+            tabIndex={activeTab === "flow" ? 0 : -1}
+            onClick={() => setActiveTab("flow")}
+            onKeyDown={(e) => handleTabKeyDown(e, "flow")}
+            className={`min-h-[40px] px-3.5 rounded-md text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors inline-flex items-center gap-1.5 ${
+              activeTab === "flow"
+                ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <span>App Flow ({flows.length})</span>
+            {flowOutdated && (
+              <span
+                title="Perlu sinkronisasi dengan PRD terbaru"
+                className="w-2 h-2 rounded-full bg-[var(--warning)]"
+              />
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
             id="tab-design"
             aria-selected={activeTab === "design"}
             aria-controls="panel-design"
             tabIndex={activeTab === "design" ? 0 : -1}
             onClick={() => setActiveTab("design")}
             onKeyDown={(e) => handleTabKeyDown(e, "design")}
-            className={`min-h-[40px] px-3.5 rounded-md text-xs sm:text-sm font-semibold transition-colors ${
+            className={`min-h-[40px] px-3.5 rounded-md text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors inline-flex items-center gap-1.5 ${
               activeTab === "design"
                 ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
-            Desain ({designs.length})
+            <span>Desain ({designs.length + designSpecs.length})</span>
+            {designSpecOutdated && (
+              <span
+                title="DESIGN.md perlu sinkronisasi dengan PRD terbaru"
+                className="w-2 h-2 rounded-full bg-[var(--warning)]"
+              />
+            )}
           </button>
           <button
             type="button"
@@ -811,7 +975,7 @@ function ProjectWorkspaceContent({
             tabIndex={activeTab === "tasks" ? 0 : -1}
             onClick={() => setActiveTab("tasks")}
             onKeyDown={(e) => handleTabKeyDown(e, "tasks")}
-            className={`min-h-[40px] px-3.5 rounded-md text-xs sm:text-sm font-semibold transition-colors ${
+            className={`min-h-[40px] px-3.5 rounded-md text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
               activeTab === "tasks"
                 ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -1147,7 +1311,25 @@ function ProjectWorkspaceContent({
         </div>
       </div>
 
-      {/* Tab Panel 2: Desain Prototype Canvas */}
+      {/* Tab Panel 2: App Flow & Database ERD (Mermaid) */}
+      <div
+        role="tabpanel"
+        id="panel-flow"
+        aria-labelledby="tab-flow"
+        hidden={activeTab !== "flow"}
+      >
+        <FlowDiagramPane
+          projectId={project.id}
+          flows={flows}
+          latestPrdVersion={latestPrdVersion}
+          hasPrd={hasPrd}
+          isBusy={busyAction === "flow"}
+          progress={busyAction === "flow" ? progressState : null}
+          onGenerateFlow={(inst) => handleGenerateFlow(inst, false)}
+        />
+      </div>
+
+      {/* Tab Panel 3: Desain Spec & Prototype Canvas */}
       <div
         role="tabpanel"
         id="panel-design"
@@ -1157,6 +1339,8 @@ function ProjectWorkspaceContent({
         <DesignCanvasPane
           project={project}
           designs={designs}
+          designSpecs={designSpecs}
+          latestPrdVersion={latestPrdVersion}
           suggestedScreens={suggestedScreens}
           selectedDesignVersions={selectedDesignVersions}
           onSelectDesignVersion={(screenId, versionNumber) =>
@@ -1168,7 +1352,11 @@ function ProjectWorkspaceContent({
           preferredAgent={preferredAgent}
           hasPrd={hasPrd}
           isBusy={busyAction === "design"}
+          isSpecBusy={busyAction === "design_spec"}
           progress={busyAction === "design" ? progressState : null}
+          specProgress={busyAction === "design_spec" ? progressState : null}
+          onGenerateDesignSpec={(p) => handleGenerateDesignSpec(p, false)}
+          onImportExternalHtml={handleImportExternalHtml}
           onGenerateScreen={(p) => handleGenerateScreen(p, false)}
           onReviseScreen={(p) => handleReviseScreen(p, false)}
           onDeleteScreen={handleDeleteScreen}
@@ -1221,9 +1409,11 @@ function ProjectWorkspaceRoute() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
-  const initialTab: "plan" | "design" | "tasks" =
+  const initialTab: WorkspaceTab =
     tabParam === "design"
       ? "design"
+      : tabParam === "flow"
+      ? "flow"
       : tabParam === "tasks"
       ? "tasks"
       : "plan";

@@ -24,12 +24,20 @@ Workbench perencanaan produk berbahasa Indonesia untuk membantu alur **vibe codi
    - **Parallel Split PRD**, **Partial Patch Revisi PRD**, output HTML Desain non-JSON (`<<<META>>>` + `<<<HTML>>>`), **Two-Stage Task Benchmark** paralel, kontrol `thinkingConfig`, dan progres live **SSE**.
    - **Export Bundle ZIP** berisi `PRD.md`, `TASKS.md`, `ANTIGRAVITY_START_PROMPT.md`, folder `prompts/`, dan folder `designs/` sesuai versi aktif yang dipilih.
 
+5. **App Flow & Design Spec Anti-Slop (Fase 4A)**
+   - **Tab `App Flow`:** Generate diagram **Mermaid** (`flowchart TD` + `erDiagram`) & tabel **Peta Rute**, ikut tema gelap/terang, serta banner sinkronisasi otomatis saat PRD naik versi.
+   - **Design Spec (`DESIGN.md`) & Import HTML Eksternal:** Susun spesifikasi desain anti-slop + prompt siap paste untuk AI Pro (Claude Pro / Stitch / v0), serta tempel hasil HTML eksternal kembali ke preview sandbox AI-Planner.
+   - **Smart Bundle ZIP:** Otomatis menyertakan `AGENTS.md`, `FLOW.md`, `DESIGN.md`, `PRD.md`, `TASKS.md`, `prompts/`, dan `designs/`.
+
+6. **Local MCP Server `ai-planner-mcp` (Fase 4B)**
+   - Jalankan `npm run mcp` (atau daftarkan di `mcp_config.json` dari halaman `/settings`) agar coding agent bisa memanggil `list_projects`, `get_project_context`, `get_next_task`, `update_task_status`, `get_design_screen`, dan `export_workspace_files` langsung tanpa copy-paste manual.
+
 ## Tech Stack
 
 - **Framework:** Next.js `16.5.0` (App Router, `cacheComponents: true`) + React `19.3.1` + TypeScript
 - **Styling:** Tailwind CSS `4.3.3` + tema Terang / Gelap
 - **Database:** SQLite lokal (`better-sqlite3`) + Drizzle ORM (`0.45.4`) di `./data/ai-planner.db`
-- **Utilities:** `jszip`, `react-markdown`, `remark-gfm`
+- **Utilities & Protocol:** `mermaid`, `jszip`, `react-markdown`, `remark-gfm`, `@modelcontextprotocol/sdk`
 
 ## Setup & Menjalankan Secara Lokal
 

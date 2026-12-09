@@ -4,7 +4,15 @@ import type {
   PlannerPrdVersion,
   PlannerProject,
   PlannerTask,
+  ProjectDesignSpecVersion,
+  ProjectFlowVersion,
 } from "@/types/planner";
+
+export interface ExportContextExtras {
+  latestFlow?: ProjectFlowVersion;
+  latestDesignSpec?: ProjectDesignSpecVersion;
+  designs?: DesignScreen[];
+}
 
 export function buildUiToCodePrompt(params: {
   project: PlannerProject;
@@ -41,25 +49,105 @@ export function buildUiToCodePrompt(params: {
   ].join("\n");
 }
 
+export function buildAgentsMd(params: {
+  project: PlannerProject;
+  latestPrd?: PlannerPrdVersion;
+  latestFlow?: ProjectFlowVersion;
+  latestDesignSpec?: ProjectDesignSpecVersion;
+  designs?: DesignScreen[];
+}): string {
+  const { project, latestPrd, latestFlow, latestDesignSpec, designs = [] } =
+    params;
+
+  const contextFiles: string[] = [
+    `- \`PRD.md\` — Spesifikasi produk, kebutuhan, alur, skema data, dan batasan v1${
+      latestPrd ? ` (Versi ${latestPrd.versionNumber})` : ""
+    }.`,
+  ];
+  if (latestFlow) {
+    contextFiles.push(
+      `- \`FLOW.md\` — Diagram Mermaid User Flow, Database ERD, dan Peta Rute halaman (v${latestFlow.versionNumber}).`
+    );
+  }
+  if (latestDesignSpec) {
+    contextFiles.push(
+      `- \`DESIGN.md\` — Design System tokens, aturan anti-AI-slop, inventaris layar, dan state matrix (v${latestDesignSpec.versionNumber}).`
+    );
+  }
+  if (designs.length > 0) {
+    contextFiles.push(
+      `- \`designs/*.html\` — Referensi prototipe HTML interaktif per layar (${designs
+        .map((d) => d.name)
+        .join(", ")}).`
+    );
+  }
+  contextFiles.push(
+    "- `TASKS.md` & `prompts/*.md` — Daftar task bertahap beserta kriteria selesai."
+  );
+
+  return [
+    `# AGENTS.md — Aturan Coding Agent untuk ${project.title}`,
+    "",
+    "## Konteks Proyek",
+    `- **Nama Proyek:** ${project.title}`,
+    `- **Ide Utama:** ${project.idea}`,
+    `- **Stack Utama:** ${project.techStackSummary || "Lihat PRD.md bagian Tech Stack"}`,
+    `- **Target Platform:** ${project.recommendedTarget || "Sesuai PRD.md"}`,
+    "",
+    "## Sumber Kebenaran (Context Files)",
+    ...contextFiles,
+    "",
+    "## Aturan Eksekusi Wajib",
+    "1. **Ikuti Satu Sumber Kebenaran Persistensi:** Patuhi arsitektur penyimpanan yang tertulis di `PRD.md` & `FLOW.md` (jangan mencampur localStorage dan DB server secara bertentangan).",
+    "2. **Patuhi Design Spec & Anti-Slop:** Untuk seluruh task UI, ikuti token warna, tipografi, dan state matrix di `DESIGN.md` serta referensi `designs/*.html` (hapus Tailwind Play CDN & `window.alert()` saat konversi ke kode produksi).",
+    "3. **Kerjakan Task Secara Atomik:** Fokus pada 1 kode task di `TASKS.md` per sesi, penuhi semua Acceptance Criteria, dan tangani empty/loading/error state.",
+    "4. **Verifikasi Sebelum Selesai:** Setelah mengubah kode, selalu jalankan build/typecheck/lint (`npm run lint`, `npx tsc --noEmit`, `npm run build` atau sesuai stack) dan pastikan tidak ada error.",
+    "",
+  ].join("\n");
+}
+
 export function buildAgentKickoffPrompt(
   project: PlannerProject,
   latestPrd: PlannerPrdVersion | undefined,
   tasks: PlannerTask[],
-  preferredAgent = "Antigravity"
+  preferredAgent = "Antigravity",
+  contextExtras?: ExportContextExtras
 ): string {
   const firstPending = tasks.find((t) => t.status !== "done") || tasks[0];
   const phases = Array.from(
     new Map(tasks.map((t) => [t.phaseNumber, t.phaseTitle])).entries()
   );
 
+  const extraReadSteps: string[] = [];
+  if (contextExtras?.latestFlow) {
+    extraReadSteps.push(
+      "   - Baca `FLOW.md` untuk memahami peta rute halaman, diagram alur, dan relasi entitas (ERD)."
+    );
+  }
+  if (contextExtras?.latestDesignSpec) {
+    extraReadSteps.push(
+      "   - Baca `DESIGN.md` untuk token warna, komponen wajib, dan state matrix UI."
+    );
+  }
+  if (contextExtras?.designs && contextExtras.designs.length > 0) {
+    extraReadSteps.push(
+      `   - Cek folder \`designs/\` (${contextExtras.designs
+        .map((d) => d.slug || d.name)
+        .join(", ")}) sebagai acuan visual layar.`
+    );
+  }
+
   return [
     `[Langkah 0 - Prompt Onboarding Workspace untuk ${preferredAgent}: ${project.title}]`,
     "",
-    `Kamu akan membantu membangun aplikasi "${project.title}" secara bertahap menggunakan file PRD.md dan TASKS.md yang ada di folder proyek ini.`,
+    `Kamu akan membantu membangun aplikasi "${project.title}" secara bertahap menggunakan dokumen konteks di folder proyek ini (AGENTS.md, PRD.md, TASKS.md${
+      contextExtras?.latestFlow ? ", FLOW.md" : ""
+    }${contextExtras?.latestDesignSpec ? ", DESIGN.md" : ""}).`,
     "",
     `Tugas Onboarding (lakukan sekarang sebelum mulai ngoding fitur):`,
     `1. Cek apakah folder workspace saat ini sudah memiliki package.json atau masih folder kosong hasil ekstrak ZIP bundle. Jika masih kosong, catat langkah scaffold proyek awal sebelum mengeksekusi task pertama.`,
-    `2. Baca file PRD.md untuk memahami tujuan produk, alur pengguna, arsitektur, skema penyimpanan data, dan batasan v1.`,
+    `2. Baca AGENTS.md (jika ada) dan PRD.md untuk memahami aturan proyek, tujuan produk, alur pengguna, arsitektur, skema penyimpanan data, dan batasan v1.`,
+    ...extraReadSteps,
     `3. Baca TASKS.md untuk melihat pembagian fase, urutan task, dan kriteria selesai (acceptance criteria).`,
     `4. Ringkas pemahamanmu dalam 4-5 poin singkat dan periksa apakah folder proyek siap untuk mengeksekusi task berikutnya${
       firstPending ? ` (${firstPending.code}: ${firstPending.title})` : ""

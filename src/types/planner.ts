@@ -88,6 +88,31 @@ export interface DesignScreen {
   versions: DesignVersion[];
 }
 
+export interface ProjectFlowVersion {
+  id: string;
+  projectId: string;
+  prdVersionNumber: number;
+  versionNumber: number;
+  summary: string;
+  userFlowMermaid: string;
+  erdMermaid: string;
+  routeMapMarkdown: string;
+  markdown: string;
+  createdAt: number;
+}
+
+export interface ProjectDesignSpecVersion {
+  id: string;
+  projectId: string;
+  prdVersionNumber: number;
+  versionNumber: number;
+  stylePreset: DesignStylePreset;
+  summary: string;
+  markdown: string;
+  externalPrompt: string;
+  createdAt: number;
+}
+
 export interface ClarifyingOption {
   id: string;
   label: string;

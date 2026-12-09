@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useAppShell } from "@/components/AppShell";
+import { CopyButton } from "@/components/CopyButton";
 import { CheckIcon } from "@/components/Icons";
 import { PROVIDER_PRESETS, type ProviderPreset } from "@/lib/providers";
 import type {
@@ -504,6 +505,122 @@ function SettingsForm({
   );
 }
 
+function McpIntegrationCard() {
+  const [mcpInfo, setMcpInfo] = useState<{
+    serverPath: string;
+    dbPath: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/settings", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { mcpInfo?: { serverPath: string; dbPath: string } } | null) => {
+        if (!cancelled && data?.mcpInfo) {
+          setMcpInfo(data.mcpInfo);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const serverPath = mcpInfo?.serverPath || "mcp/server.mjs";
+  const dbPath = mcpInfo?.dbPath || "data/ai-planner.db";
+
+  const mcpConfigJson = JSON.stringify(
+    {
+      mcpServers: {
+        "ai-planner": {
+          command: "node",
+          args: [serverPath],
+          env: {
+            AI_PLANNER_DB_PATH: dbPath,
+          },
+        },
+      },
+    },
+    null,
+    2
+  );
+
+  const samplePrompt =
+    'Gunakan AI-Planner MCP: baca konteks proyek "<Nama Proyek>", ambil task berikutnya (get_next_task), kerjakan di workspace ini sesuai FLOW.md & DESIGN.md, verifikasi build, lalu tandai selesai (update_task_status).';
+
+  return (
+    <section
+      aria-labelledby="mcp-section-title"
+      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4"
+    >
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+        <div className="space-y-1 min-w-0 flex-1">
+          <h2
+            id="mcp-section-title"
+            className="text-sm font-semibold text-[var(--text-primary)]"
+          >
+            Integrasi Antigravity MCP (Lokal, Tanpa Copy-Paste)
+          </h2>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Hubungkan Antigravity / Claude Code / Cursor langsung ke database SQLite AI-Planner agar coding agent bisa membaca PRD, FLOW.md, DESIGN.md, desain HTML, dan menandai task selesai otomatis.
+          </p>
+        </div>
+        <CopyButton
+          text={mcpConfigJson}
+          label="Salin mcp_config.json"
+          variant="primary"
+          className="shrink-0 whitespace-nowrap self-start"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <span className="text-[11px] font-medium text-[var(--text-muted)]">
+          Tambahkan blok ini ke konfigurasi MCP client kamu (
+          <code className="font-mono text-[var(--text-secondary)]">
+            mcp_config.json
+          </code>
+          ):
+        </span>
+        <pre className="p-3 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-secondary)] overflow-x-auto">
+          {mcpConfigJson}
+        </pre>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+        {[
+          ["list_projects", "Lihat semua proyek & progres task"],
+          ["get_project_context", "Baca PRD, FLOW.md, DESIGN.md & daftar layar"],
+          ["get_next_task", "Ambil task berikutnya + prompt & acuan file"],
+          ["update_task_status", "Tandai todo / in_progress / done / failed"],
+          ["get_design_screen", "Ambil HTML prototipe layar tertentu"],
+          ["export_workspace_files", "Tulis AGENTS/PRD/FLOW/DESIGN/TASKS langsung ke folder"],
+        ].map(([toolName, desc]) => (
+          <div
+            key={toolName}
+            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2"
+          >
+            <code className="font-mono text-[var(--accent-text)] font-semibold">
+              {toolName}
+            </code>
+            <p className="text-[11px] text-[var(--text-muted)] mt-0.5">{desc}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <p className="text-xs text-[var(--text-secondary)] font-mono min-w-0">
+          {samplePrompt}
+        </p>
+        <CopyButton
+          text={samplePrompt}
+          label="Salin Contoh Prompt"
+          className="shrink-0 whitespace-nowrap"
+        />
+      </div>
+    </section>
+  );
+}
+
 export default function SettingsPage() {
   const { settings, theme, setTheme, refreshSettings } = useAppShell();
 
@@ -525,6 +642,8 @@ export default function SettingsPage() {
         setTheme={setTheme}
         refreshSettings={refreshSettings}
       />
+
+      <McpIntegrationCard />
     </div>
   );
 }

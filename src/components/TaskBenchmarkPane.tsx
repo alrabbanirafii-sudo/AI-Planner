@@ -307,7 +307,7 @@ export function TaskBenchmarkPane({
                 onChange={(e) =>
                   setComplexityFilter(e.target.value as "all" | TaskComplexity)
                 }
-                className="min-h-[34px] px-2.5 rounded text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                className="py-2 px-2.5 rounded text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
               >
                 <option value="all">Semua</option>
                 <option value="low">Low</option>
