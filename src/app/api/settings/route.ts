@@ -1,3 +1,4 @@
+import path from "node:path";
 import { connection, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb, getOrCreateSettings } from "@/db";
@@ -14,6 +15,10 @@ export async function GET() {
   return NextResponse.json({
     settings: serializeSettings(row),
     presets: Object.values(PROVIDER_PRESETS),
+    mcpInfo: {
+      serverPath: path.join(process.cwd(), "mcp", "server.mjs"),
+      dbPath: path.join(process.cwd(), "data", "ai-planner.db"),
+    },
   });
 }
 
