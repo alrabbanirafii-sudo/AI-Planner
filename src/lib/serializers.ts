@@ -17,6 +17,7 @@ import type {
   DesignStylePreset,
   DesignVersion,
   ExecutionMode,
+  GitWorkflowMode,
   ModelRecommendationDetail,
   ModelTier,
   PlannerMessage,
@@ -74,6 +75,9 @@ export function serializeSettings(row: SettingsRow): PublicSettings & {
       ? "live"
       : "simulation";
 
+  const githubEnvFallback = process.env.GITHUB_TOKEN?.trim() || "";
+  const activeGithubToken = row.githubToken.trim() || githubEnvFallback;
+
   return {
     provider,
     model: row.model,
@@ -83,6 +87,13 @@ export function serializeSettings(row: SettingsRow): PublicSettings & {
       : fallbackKey
       ? `ENV (${maskApiKey(fallbackKey)})`
       : "",
+    hasGithubToken: activeGithubToken.length > 0,
+    maskedGithubToken: row.githubToken.trim()
+      ? maskApiKey(row.githubToken)
+      : githubEnvFallback
+      ? `ENV (${maskApiKey(githubEnvFallback)})`
+      : "",
+    hasGithubEnvFallback: githubEnvFallback.length > 0,
     baseUrl: row.baseUrl,
     theme: (row.theme === "light" ? "light" : "dark") as ThemeMode,
     preferredAgent: row.preferredAgent || "Antigravity",
@@ -94,6 +105,13 @@ export function serializeSettings(row: SettingsRow): PublicSettings & {
 }
 
 export function serializeProject(row: ProjectRow): PlannerProject {
+  const gitWorkflowMode: GitWorkflowMode =
+    row.gitWorkflowMode === "none" ||
+    row.gitWorkflowMode === "solo_dev" ||
+    row.gitWorkflowMode === "feature_branch"
+      ? row.gitWorkflowMode
+      : "solo_dev";
+
   return {
     id: row.id,
     title: row.title,
@@ -101,6 +119,9 @@ export function serializeProject(row: ProjectRow): PlannerProject {
     status: row.status as ProjectStatus,
     techStackSummary: row.techStackSummary,
     recommendedTarget: row.recommendedTarget,
+    gitWorkflowMode,
+    githubRepo: row.githubRepo || "",
+    workspacePath: row.workspacePath || "",
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

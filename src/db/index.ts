@@ -30,6 +30,7 @@ function ensureSchema(sqlite: Database.Database) {
       provider TEXT NOT NULL DEFAULT 'gemini',
       model TEXT NOT NULL DEFAULT 'gemini-3.5-flash-lite',
       api_key TEXT NOT NULL DEFAULT '',
+      github_token TEXT NOT NULL DEFAULT '',
       base_url TEXT NOT NULL DEFAULT '',
       theme TEXT NOT NULL DEFAULT 'dark',
       preferred_agent TEXT NOT NULL DEFAULT 'Antigravity',
@@ -45,6 +46,9 @@ function ensureSchema(sqlite: Database.Database) {
       status TEXT NOT NULL DEFAULT 'clarifying',
       tech_stack_summary TEXT NOT NULL DEFAULT '',
       recommended_target TEXT NOT NULL DEFAULT '',
+      git_workflow_mode TEXT NOT NULL DEFAULT 'solo_dev',
+      github_repo TEXT NOT NULL DEFAULT '',
+      workspace_path TEXT NOT NULL DEFAULT '',
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
@@ -173,6 +177,11 @@ function ensureSchema(sqlite: Database.Database) {
       "ALTER TABLE settings ADD COLUMN execution_mode TEXT NOT NULL DEFAULT 'auto';"
     );
   }
+  if (!settingsCols.some((c) => c.name === "github_token")) {
+    sqlite.exec(
+      "ALTER TABLE settings ADD COLUMN github_token TEXT NOT NULL DEFAULT '';"
+    );
+  }
 
   const projectCols = sqlite
     .prepare("PRAGMA table_info(projects)")
@@ -180,6 +189,21 @@ function ensureSchema(sqlite: Database.Database) {
   if (!projectCols.some((c) => c.name === "user_id")) {
     sqlite.exec(
       "ALTER TABLE projects ADD COLUMN user_id TEXT NOT NULL DEFAULT 'local';"
+    );
+  }
+  if (!projectCols.some((c) => c.name === "git_workflow_mode")) {
+    sqlite.exec(
+      "ALTER TABLE projects ADD COLUMN git_workflow_mode TEXT NOT NULL DEFAULT 'solo_dev';"
+    );
+  }
+  if (!projectCols.some((c) => c.name === "github_repo")) {
+    sqlite.exec(
+      "ALTER TABLE projects ADD COLUMN github_repo TEXT NOT NULL DEFAULT '';"
+    );
+  }
+  if (!projectCols.some((c) => c.name === "workspace_path")) {
+    sqlite.exec(
+      "ALTER TABLE projects ADD COLUMN workspace_path TEXT NOT NULL DEFAULT '';"
     );
   }
 
@@ -232,16 +256,26 @@ export function getOrCreateSettings() {
     .get();
 
   if (existing) {
+    const patch: Partial<typeof schema.settings.$inferInsert> = {};
     if (existing.apiKey.trim() && !isEncryptedSecret(existing.apiKey)) {
-      const encrypted = encryptSecret(existing.apiKey);
+      patch.apiKey = encryptSecret(existing.apiKey);
+    }
+    if (
+      existing.githubToken.trim() &&
+      !isEncryptedSecret(existing.githubToken)
+    ) {
+      patch.githubToken = encryptSecret(existing.githubToken);
+    }
+    if (Object.keys(patch).length > 0) {
       db.update(schema.settings)
-        .set({ apiKey: encrypted })
+        .set(patch)
         .where(eq(schema.settings.id, "default"))
         .run();
     }
     return {
       ...existing,
       apiKey: decryptSecret(existing.apiKey),
+      githubToken: decryptSecret(existing.githubToken),
     };
   }
 
@@ -251,6 +285,7 @@ export function getOrCreateSettings() {
     provider: "gemini",
     model: "gemini-3.5-flash-lite",
     apiKey: "",
+    githubToken: "",
     baseUrl: "",
     theme: "dark",
     preferredAgent: "Antigravity",

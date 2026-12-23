@@ -93,6 +93,16 @@ export function buildAgentsMd(params: {
     `- **Ide Utama:** ${project.idea}`,
     `- **Stack Utama:** ${project.techStackSummary || "Lihat PRD.md bagian Tech Stack"}`,
     `- **Target Platform:** ${project.recommendedTarget || "Sesuai PRD.md"}`,
+    `- **Git Workflow:** ${
+      project.gitWorkflowMode === "feature_branch"
+        ? "Eksperimen Aman (main + dev + branch feat/per-task)"
+        : project.gitWorkflowMode === "none"
+        ? "Bebas / Tidak diwajibkan"
+        : "Solo (main + dev)"
+    }`,
+    ...(project.githubRepo
+      ? [`- **Repo GitHub:** https://github.com/${project.githubRepo}`]
+      : []),
     "",
     "## Sumber Kebenaran (Context Files)",
     ...contextFiles,
@@ -102,8 +112,38 @@ export function buildAgentsMd(params: {
     "2. **Rancang Visual via Skill Agent & Patuhi UX Brief (`DESIGN.md`):** Baca `DESIGN.md` untuk inventaris layar, hierarki informasi, micro-copy, dan state matrix. Jika `DESIGN.md` masih berupa UX Brief (belum mengunci token visual), rancang Design System orisinalmu sendiri (palet warna, tipografi, spacing, radius) menggunakan skill desain yang terpasang di workspace (misal `antislop`, `impeccable`, `ui-ux-pro-max`) sebelum menulis komponen UI; jika user sudah mengimpor/menyimpan Design System final di `DESIGN.md`, patuhi token tersebut. Untuk referensi `designs/*.html`, hapus Tailwind Play CDN & `window.alert()` saat konversi ke kode produksi.",
     "3. **Kerjakan Task Secara Atomik:** Fokus pada 1 kode task di `TASKS.md` per sesi, penuhi semua Acceptance Criteria, dan tangani empty/loading/error state.",
     "4. **Verifikasi Sebelum Selesai:** Setelah mengubah kode, selalu jalankan build/typecheck/lint (`npm run lint`, `npx tsc --noEmit`, `npm run build` atau sesuai stack) dan pastikan tidak ada error.",
+    ...buildGitWorkflowRules(project),
     "",
   ].join("\n");
+}
+
+export function suggestTaskBranchName(task: { code: string; title: string }): string {
+  const codeSlug = task.code
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const titleSlug = task.title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32)
+    .replace(/-+$/g, "");
+  return `feat/${[codeSlug, titleSlug].filter(Boolean).join("-") || "task"}`;
+}
+
+export function buildGitWorkflowRules(project: PlannerProject): string[] {
+  const mode = project.gitWorkflowMode || "solo_dev";
+  if (mode === "none") return [];
+
+  if (mode === "feature_branch") {
+    return [
+      "5. **Disiplin Git & Branching (Eksperimen Aman):** Dilarang ngoding langsung di `main`. Buat branch baru `feat/<kode-task>-<nama>` dari `dev` untuk setiap task atau fitur uji coba, commit setelah lulus lint/typecheck/build, merge ke `dev` untuk testing, lalu merge ke `main` hanya jika sudah stabil dan disetujui user.",
+    ];
+  }
+
+  return [
+    "5. **Disiplin Git & Branching (Solo `main + dev`):** Dilarang ngoding langsung di `main`. Kerjakan perubahan di branch `dev`, commit berkala dengan pesan jelas setelah lulus lint/typecheck/build, lalu merge ke `main` hanya setelah dites dan disetujui user.",
+  ];
 }
 
 export function buildAgentKickoffPrompt(
@@ -134,6 +174,20 @@ export function buildAgentKickoffPrompt(
       `   - Cek folder \`designs/\` (${contextExtras.designs
         .map((d) => d.slug || d.name)
         .join(", ")}) sebagai acuan visual layar.`
+    );
+  }
+  const gitMode = project.gitWorkflowMode || "solo_dev";
+  if (gitMode !== "none") {
+    extraReadSteps.push(
+      `   - Pastikan Git siap: cek apakah repo sudah \`git init\` dan punya \`.gitignore\`, buat branch \`dev\` dari \`main\`${
+        project.githubRepo
+          ? `, dan tautkan remote \`origin\` ke \`https://github.com/${project.githubRepo}.git\``
+          : ""
+      }${
+        gitMode === "feature_branch"
+          ? " (saat mulai task, buat branch `feat/<kode-task>-<nama>` dari `dev`)"
+          : ""
+      }.`
     );
   }
 

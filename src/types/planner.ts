@@ -10,6 +10,8 @@ export type ThemeMode = "dark" | "light";
 
 export type ExecutionMode = "auto" | "simulation" | "live";
 
+export type GitWorkflowMode = "none" | "solo_dev" | "feature_branch";
+
 export type ProjectStatus =
   | "clarifying"
   | "planned"
@@ -191,6 +193,9 @@ export interface PlannerProject {
   status: ProjectStatus;
   techStackSummary: string;
   recommendedTarget: string;
+  gitWorkflowMode: GitWorkflowMode;
+  githubRepo: string;
+  workspacePath: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -246,6 +251,9 @@ export interface PublicSettings {
   model: string;
   hasApiKey: boolean;
   maskedApiKey: string;
+  hasGithubToken: boolean;
+  maskedGithubToken: string;
+  hasGithubEnvFallback?: boolean;
   baseUrl: string;
   theme: ThemeMode;
   preferredAgent: string;

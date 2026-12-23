@@ -3,7 +3,9 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { projects } from "@/db/schema";
 import { loadProjectBundle } from "@/lib/project-loader";
+import { normalizeGithubRepo, validateWorkspacePath } from "@/lib/git-github";
 import { assertMaxLength, isValidProjectStatus } from "@/lib/security";
+import type { GitWorkflowMode } from "@/types/planner";
 
 export async function GET(
   _req: Request,
@@ -29,6 +31,9 @@ export async function PATCH(
     const body = (await request.json()) as {
       title?: string;
       status?: string;
+      gitWorkflowMode?: string;
+      githubRepo?: string;
+      workspacePath?: string;
     };
 
     const db = getDb();
@@ -61,10 +66,44 @@ export async function PATCH(
       nextStatus = candidate;
     }
 
+    let nextGitWorkflowMode: GitWorkflowMode =
+      existing.gitWorkflowMode === "none" ||
+      existing.gitWorkflowMode === "solo_dev" ||
+      existing.gitWorkflowMode === "feature_branch"
+        ? (existing.gitWorkflowMode as GitWorkflowMode)
+        : "solo_dev";
+    if (typeof body.gitWorkflowMode === "string") {
+      if (
+        body.gitWorkflowMode === "none" ||
+        body.gitWorkflowMode === "solo_dev" ||
+        body.gitWorkflowMode === "feature_branch"
+      ) {
+        nextGitWorkflowMode = body.gitWorkflowMode;
+      } else {
+        return NextResponse.json(
+          { error: "Mode Git workflow tidak valid." },
+          { status: 400 }
+        );
+      }
+    }
+
+    const nextGithubRepo =
+      typeof body.githubRepo === "string"
+        ? normalizeGithubRepo(body.githubRepo)
+        : existing.githubRepo;
+
+    const nextWorkspacePath =
+      typeof body.workspacePath === "string"
+        ? validateWorkspacePath(body.workspacePath)
+        : existing.workspacePath;
+
     db.update(projects)
       .set({
         title: body.title?.trim() || existing.title,
         status: nextStatus,
+        gitWorkflowMode: nextGitWorkflowMode,
+        githubRepo: nextGithubRepo,
+        workspacePath: nextWorkspacePath,
         updatedAt: Date.now(),
       })
       .where(eq(projects.id, id))

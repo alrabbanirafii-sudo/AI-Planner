@@ -1,0 +1,562 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { getOrCreateSettings } from "@/db";
+import {
+  buildAgentKickoffPrompt,
+  buildAgentsMd,
+  buildTasksMarkdown,
+  slugifyFilename,
+} from "@/lib/export-builder";
+import { loadProjectBundle } from "@/lib/project-loader";
+
+export interface LocalGitStatus {
+  configured: boolean;
+  exists: boolean;
+  isGitRepo: boolean;
+  branch: string;
+  dirtyCount: number;
+  lastCommit: string;
+  remoteUrl: string;
+  error?: string;
+}
+
+export interface GithubUserInfo {
+  ok: true;
+  login: string;
+  name: string;
+  htmlUrl: string;
+}
+
+export interface GithubCreatedRepo {
+  fullName: string;
+  htmlUrl: string;
+  cloneUrl: string;
+  isPrivate: boolean;
+}
+
+export interface GithubCreatedPr {
+  number: number;
+  htmlUrl: string;
+  title: string;
+  state: string;
+}
+
+const GITHUB_API_BASE = "https://api.github.com";
+
+export function normalizeGithubRepo(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+
+  let candidate = trimmed;
+  if (/^https?:\/\//i.test(candidate)) {
+    let parsed: URL;
+    try {
+      parsed = new URL(candidate);
+    } catch {
+      throw new Error("Format URL repo GitHub tidak valid.");
+    }
+    if (!/^(www\.)?github\.com$/i.test(parsed.hostname)) {
+      throw new Error("URL repo harus mengarah ke github.com.");
+    }
+    candidate = parsed.pathname.replace(/^\/+/, "");
+  } else if (/^git@github\.com:/i.test(candidate)) {
+    candidate = candidate.replace(/^git@github\.com:/i, "");
+  }
+
+  candidate = candidate.replace(/\.git$/i, "").replace(/\/+$/, "");
+
+  const parts = candidate.split("/");
+  if (parts.length !== 2) {
+    throw new Error("Format repo GitHub harus owner/nama-repo atau URL GitHub.");
+  }
+  const [owner, repo] = parts;
+  if (
+    !owner ||
+    !repo ||
+    !/^[A-Za-z0-9_.-]+$/.test(owner) ||
+    !/^[A-Za-z0-9_.-]+$/.test(repo) ||
+    owner === "." ||
+    owner === ".." ||
+    repo === "." ||
+    repo === ".."
+  ) {
+    throw new Error("Nama owner atau repository GitHub tidak valid.");
+  }
+
+  return `${owner}/${repo}`;
+}
+
+export function validateWorkspacePath(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+
+  if (!path.isAbsolute(trimmed)) {
+    throw new Error(
+      "Path folder proyek lokal harus berupa path absolut (contoh: C:\\CODING\\kosku-app)."
+    );
+  }
+
+  const resolved = path.resolve(trimmed);
+  const forbiddenDataDir = path.resolve(process.cwd(), "data");
+  const isSameOrInside = (target: string, base: string) =>
+    target.toLowerCase() === base.toLowerCase() ||
+    target.toLowerCase().startsWith(`${base.toLowerCase()}${path.sep}`);
+
+  if (isSameOrInside(resolved, forbiddenDataDir)) {
+    throw new Error(
+      "Folder target tidak boleh berada di dalam direktori data internal AI-Planner."
+    );
+  }
+
+  const segments = resolved.split(path.sep).map((s) => s.toLowerCase());
+  if (segments.includes(".git")) {
+    throw new Error("Folder target tidak boleh mengarah ke dalam direktori .git.");
+  }
+
+  return resolved;
+}
+
+function runGit(cwd: string, args: string[]): string {
+  return execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    timeout: 4000,
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+}
+
+export function getLocalGitStatus(workspacePath: string): LocalGitStatus {
+  const trimmed = workspacePath.trim();
+  if (!trimmed) {
+    return {
+      configured: false,
+      exists: false,
+      isGitRepo: false,
+      branch: "",
+      dirtyCount: 0,
+      lastCommit: "",
+      remoteUrl: "",
+    };
+  }
+
+  let resolved: string;
+  try {
+    resolved = validateWorkspacePath(trimmed);
+  } catch (err) {
+    return {
+      configured: true,
+      exists: false,
+      isGitRepo: false,
+      branch: "",
+      dirtyCount: 0,
+      lastCommit: "",
+      remoteUrl: "",
+      error: err instanceof Error ? err.message : "Path workspace tidak valid.",
+    };
+  }
+
+  if (!fs.existsSync(/*turbopackIgnore: true*/ resolved)) {
+    return {
+      configured: true,
+      exists: false,
+      isGitRepo: false,
+      branch: "",
+      dirtyCount: 0,
+      lastCommit: "",
+      remoteUrl: "",
+    };
+  }
+
+  try {
+    const stat = fs.statSync(/*turbopackIgnore: true*/ resolved);
+    if (!stat.isDirectory()) {
+      return {
+        configured: true,
+        exists: false,
+        isGitRepo: false,
+        branch: "",
+        dirtyCount: 0,
+        lastCommit: "",
+        remoteUrl: "",
+        error: "Path yang dimasukkan bukan sebuah folder.",
+      };
+    }
+  } catch {
+    return {
+      configured: true,
+      exists: false,
+      isGitRepo: false,
+      branch: "",
+      dirtyCount: 0,
+      lastCommit: "",
+      remoteUrl: "",
+      error: "Folder tidak dapat diakses.",
+    };
+  }
+
+  let isGitRepo = false;
+  try {
+    isGitRepo = runGit(resolved, ["rev-parse", "--is-inside-work-tree"]) === "true";
+  } catch {
+    return {
+      configured: true,
+      exists: true,
+      isGitRepo: false,
+      branch: "",
+      dirtyCount: 0,
+      lastCommit: "",
+      remoteUrl: "",
+    };
+  }
+
+  if (!isGitRepo) {
+    return {
+      configured: true,
+      exists: true,
+      isGitRepo: false,
+      branch: "",
+      dirtyCount: 0,
+      lastCommit: "",
+      remoteUrl: "",
+    };
+  }
+
+  let branch = "";
+  try {
+    branch = runGit(resolved, ["branch", "--show-current"]);
+    if (!branch) {
+      branch = runGit(resolved, ["rev-parse", "--short", "HEAD"]);
+    }
+  } catch {
+    branch = "(belum ada commit)";
+  }
+
+  let dirtyCount = 0;
+  try {
+    const statusOut = runGit(resolved, ["status", "--porcelain"]);
+    dirtyCount = statusOut
+      ? statusOut.split(/\r?\n/).filter((l) => l.trim().length > 0).length
+      : 0;
+  } catch {
+    dirtyCount = 0;
+  }
+
+  let lastCommit = "";
+  try {
+    lastCommit = runGit(resolved, ["log", "-1", "--oneline"]);
+  } catch {
+    lastCommit = "";
+  }
+
+  let remoteUrl = "";
+  try {
+    remoteUrl = runGit(resolved, ["remote", "get-url", "origin"]);
+  } catch {
+    remoteUrl = "";
+  }
+
+  return {
+    configured: true,
+    exists: true,
+    isGitRepo: true,
+    branch,
+    dirtyCount,
+    lastCommit,
+    remoteUrl,
+  };
+}
+
+export function syncProjectDocsToWorkspace(
+  projectId: string,
+  overridePath?: string
+): {
+  synced: true;
+  targetDir: string;
+  fileCount: number;
+  files: string[];
+} {
+  const bundle = loadProjectBundle(projectId);
+  if (!bundle) {
+    throw new Error("Proyek tidak ditemukan.");
+  }
+
+  const rawPath = overridePath ?? bundle.project.workspacePath;
+  const targetDir = validateWorkspacePath(rawPath);
+  if (!targetDir) {
+    throw new Error(
+      "Folder proyek lokal belum diatur. Isi path folder proyek terlebih dahulu."
+    );
+  }
+
+  const settingsRow = getOrCreateSettings();
+  const preferredAgent = settingsRow.preferredAgent || "Antigravity";
+  const latestPrd = bundle.prdVersions[0];
+  const latestFlow = bundle.flows[0];
+  const latestDesignSpec = bundle.designSpecs[0];
+  const contextExtras = {
+    latestFlow,
+    latestDesignSpec,
+    designs: bundle.designs,
+  };
+
+  fs.mkdirSync(targetDir, { recursive: true });
+  const writtenFiles: string[] = [];
+
+  const writeDoc = (relPath: string, content: string) => {
+    const fullPath = path.join(targetDir, relPath);
+    fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+    fs.writeFileSync(fullPath, content, "utf8");
+    writtenFiles.push(relPath.replace(/\\/g, "/"));
+  };
+
+  writeDoc(
+    "PRD.md",
+    latestPrd?.markdown ||
+      `# PRD: ${bundle.project.title}\n\nIde awal:\n${bundle.project.idea}\n`
+  );
+  writeDoc(
+    "AGENTS.md",
+    buildAgentsMd({
+      project: bundle.project,
+      latestPrd,
+      latestFlow,
+      latestDesignSpec,
+      designs: bundle.designs,
+    })
+  );
+  if (latestFlow) {
+    writeDoc("FLOW.md", latestFlow.markdown);
+  }
+  if (latestDesignSpec) {
+    writeDoc("DESIGN.md", latestDesignSpec.markdown);
+  }
+  writeDoc(
+    "TASKS.md",
+    buildTasksMarkdown(bundle.project, bundle.tasks, contextExtras)
+  );
+  writeDoc(
+    "ANTIGRAVITY_START_PROMPT.md",
+    buildAgentKickoffPrompt(
+      bundle.project,
+      latestPrd,
+      bundle.tasks,
+      preferredAgent,
+      contextExtras
+    )
+  );
+
+  for (const task of bundle.tasks) {
+    const safeCode = slugifyFilename(task.code).toUpperCase();
+    const promptDoc = [
+      `# ${task.code}: ${task.title}`,
+      "",
+      `- Fase: Fase ${task.phaseNumber} (${task.phaseTitle})`,
+      `- Kompleksitas: ${task.complexity.toUpperCase()}`,
+      `- Rekomendasi Model: ${task.recommendation.antigravityLabel} (${task.recommendation.recommendedModels.join(", ")})`,
+      `- Alasan: ${task.recommendation.reason}`,
+      "",
+      "## Prompt Siap Paste",
+      "",
+      "```text",
+      task.antigravityPrompt,
+      "```",
+      "",
+    ].join("\n");
+    writeDoc(path.join("prompts", `${safeCode}.md`), promptDoc);
+  }
+
+  for (const screen of bundle.designs) {
+    const chosenVer = screen.versions[0];
+    if (chosenVer) {
+      const safeScreenSlug = slugifyFilename(
+        screen.slug || screen.name || "screen"
+      );
+      writeDoc(
+        path.join("designs", `${safeScreenSlug}-v${chosenVer.versionNumber}.html`),
+        chosenVer.html
+      );
+    }
+  }
+
+  return {
+    synced: true,
+    targetDir,
+    fileCount: writtenFiles.length,
+    files: writtenFiles,
+  };
+}
+
+export function resolveActiveGithubToken(): string {
+  const settingsRow = getOrCreateSettings();
+  return (
+    settingsRow.githubToken.trim() || process.env.GITHUB_TOKEN?.trim() || ""
+  );
+}
+
+async function githubRequest<T>(
+  endpoint: string,
+  token: string,
+  init: RequestInit = {}
+): Promise<T> {
+  const cleanToken = token.trim();
+  if (!cleanToken) {
+    throw new Error(
+      "GitHub Personal Access Token belum diatur. Tambahkan di halaman Settings."
+    );
+  }
+
+  const res = await fetch(`${GITHUB_API_BASE}${endpoint}`, {
+    ...init,
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${cleanToken}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "AI-Planner-Local",
+      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      ...(init.headers || {}),
+    },
+    signal: AbortSignal.timeout(12_000),
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    const errBody = (await res.json().catch(() => null)) as {
+      message?: string;
+      errors?: Array<{ message?: string }>;
+    } | null;
+
+    if (res.status === 401) {
+      throw new Error(
+        "Token GitHub tidak valid atau sudah kedaluwarsa (HTTP 401)."
+      );
+    }
+    if (res.status === 403) {
+      throw new Error(
+        errBody?.message ||
+          "Akses GitHub ditolak (HTTP 403). Periksa permission token kamu."
+      );
+    }
+    const detail =
+      errBody?.errors?.[0]?.message || errBody?.message || `HTTP ${res.status}`;
+    throw new Error(`Permintaan GitHub gagal: ${detail}`);
+  }
+
+  return (await res.json()) as T;
+}
+
+export async function testGithubToken(token: string): Promise<GithubUserInfo> {
+  const user = await githubRequest<{
+    login: string;
+    name?: string | null;
+    html_url: string;
+  }>("/user", token);
+
+  return {
+    ok: true,
+    login: user.login,
+    name: user.name || user.login,
+    htmlUrl: user.html_url,
+  };
+}
+
+export async function createGithubRepo(params: {
+  token: string;
+  name: string;
+  description?: string;
+  isPrivate: boolean;
+}): Promise<GithubCreatedRepo> {
+  const cleanName = params.name.trim();
+  if (!cleanName || !/^[A-Za-z0-9_.-]{1,100}$/.test(cleanName)) {
+    throw new Error(
+      "Nama repo hanya boleh huruf, angka, titik, dash (-), atau underscore (_)."
+    );
+  }
+
+  const created = await githubRequest<{
+    full_name: string;
+    html_url: string;
+    clone_url: string;
+    private: boolean;
+  }>("/user/repos", params.token, {
+    method: "POST",
+    body: JSON.stringify({
+      name: cleanName,
+      description: params.description?.trim().slice(0, 350) || undefined,
+      private: params.isPrivate,
+      auto_init: false,
+    }),
+  });
+
+  return {
+    fullName: created.full_name,
+    htmlUrl: created.html_url,
+    cloneUrl: created.clone_url,
+    isPrivate: Boolean(created.private),
+  };
+}
+
+export async function listGithubBranches(params: {
+  token: string;
+  repo: string;
+}): Promise<string[]> {
+  const normalized = normalizeGithubRepo(params.repo);
+  if (!normalized) return [];
+  const [owner, name] = normalized.split("/");
+
+  const data = await githubRequest<Array<{ name: string }>>(
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/branches?per_page=30`,
+    params.token
+  );
+  return Array.isArray(data) ? data.map((b) => b.name).filter(Boolean) : [];
+}
+
+export async function createGithubPullRequest(params: {
+  token: string;
+  repo: string;
+  title: string;
+  body: string;
+  head: string;
+  base: string;
+}): Promise<GithubCreatedPr> {
+  const normalized = normalizeGithubRepo(params.repo);
+  if (!normalized) {
+    throw new Error("Repo GitHub belum ditautkan pada proyek ini.");
+  }
+  const [owner, name] = normalized.split("/");
+
+  const head = params.head.trim();
+  const base = params.base.trim();
+  if (!head || !base) {
+    throw new Error("Branch asal (head) dan branch tujuan (base) wajib diisi.");
+  }
+  if (head === base) {
+    throw new Error("Branch asal dan branch tujuan tidak boleh sama.");
+  }
+
+  const pr = await githubRequest<{
+    number: number;
+    html_url: string;
+    title: string;
+    state: string;
+  }>(
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls`,
+    params.token,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        title: params.title.trim().slice(0, 200),
+        body: params.body.trim().slice(0, 60_000),
+        head,
+        base,
+      }),
+    }
+  );
+
+  return {
+    number: pr.number,
+    htmlUrl: pr.html_url,
+    title: pr.title,
+    state: pr.state,
+  };
+}
