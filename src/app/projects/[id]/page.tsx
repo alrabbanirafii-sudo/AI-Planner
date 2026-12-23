@@ -504,7 +504,7 @@ function ProjectWorkspaceContent({
     setProgressState({
       step: 1,
       total: 2,
-      label: "Menyusun DESIGN.md & Prompt Desain anti-slop...",
+      label: "Menyusun UX & UI Brief (DESIGN.md)...",
     });
     setActionError(null);
     setNeedsSimulationFallback(null);
@@ -533,6 +533,37 @@ function ProjectWorkspaceContent({
     } finally {
       setBusyAction(null);
       setProgressState(null);
+    }
+  };
+
+  const handleImportDesignSpec = async (params: {
+    markdown: string;
+    summary?: string;
+    stylePreset?: DesignStylePreset;
+  }): Promise<boolean> => {
+    setBusyAction("design_spec");
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/design-specs/import`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(params),
+      });
+      const data = (await res.json().catch(() => ({}))) as ProjectBundleResponse & {
+        error?: string;
+      };
+      if (!res.ok) {
+        setActionError(data.error || "Gagal mengimpor DESIGN.md.");
+        return false;
+      }
+      setBundle(data);
+      await refreshProjects();
+      return true;
+    } catch {
+      setActionError("Koneksi gagal saat mengimpor DESIGN.md.");
+      return false;
+    } finally {
+      setBusyAction(null);
     }
   };
 
@@ -1356,6 +1387,7 @@ function ProjectWorkspaceContent({
           progress={busyAction === "design" ? progressState : null}
           specProgress={busyAction === "design_spec" ? progressState : null}
           onGenerateDesignSpec={(p) => handleGenerateDesignSpec(p, false)}
+          onImportDesignSpec={handleImportDesignSpec}
           onImportExternalHtml={handleImportExternalHtml}
           onGenerateScreen={(p) => handleGenerateScreen(p, false)}
           onReviseScreen={(p) => handleReviseScreen(p, false)}

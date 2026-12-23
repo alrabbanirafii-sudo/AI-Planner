@@ -39,7 +39,7 @@ Dokumen ini menjadi peta konteks utama bagi developer kolaborator maupun sesi AI
 - `PrdDocumentPane.tsx`: Viewer PRD 7 bagian (Markdown + GFM table overflow-safe), switcher versi PRD, edit manual (timpa versi atau simpan versi baru), copy PRD, & menu unduh (`.md` / Smart `.zip`).
 - `MermaidDiagram.tsx`: Renderer Mermaid client-only (`mermaid` dengan `securityLevel: "strict"`, `theme: "base"` + `themeVariables` eksplisit untuk mode Gelap & Terang, zoom `75%/100%/125%`, toggle kode sumber, & copy diagram).
 - `FlowDiagramPane.tsx`: Tab **App Flow** (User Flow `flowchart TD`, Database ERD `erDiagram`, tabel Peta Rute & Halaman, banner sinkronisasi PRD, unduh/salin `FLOW.md`, & regenerasi dengan instruksi tambahan).
-- `DesignCanvasPane.tsx`: Tab **Desain** dengan 2 sub-mode: **Design Spec & Prompt AI** (`DESIGN.md` anti-slop + Prompt siap paste ke Claude Pro / Stitch / v0) dan **Quick Wireframe & Preview HTML** (multi-layar & multi-versi, form tambah/revisi layar, **Impor HTML Eksternal**, toolbar HP/Desktop/Zoom/HTML code view, auto-fit mobile scale via `ResizeObserver`, unduh `.html`, salin UI-to-Code prompt, dan `<iframe sandbox="allow-scripts allow-forms">` dengan CSP `<meta>`, navigation guard, & in-memory storage polyfill).
+- `DesignCanvasPane.tsx`: Tab **Desain** dengan 2 sub-mode: **UX Brief & `DESIGN.md`** (menyusun UX & UI Brief dengan delegasi visual penuh ke skill desain coding agent + **Impor / Paste `DESIGN.md` Final**) dan **Quick Wireframe & Preview HTML** (multi-layar & multi-versi, form tambah/revisi layar, **Impor HTML Eksternal**, toolbar HP/Desktop/Zoom/HTML code view, auto-fit mobile scale via `ResizeObserver`, unduh `.html`, salin UI-to-Code prompt, dan `<iframe sandbox="allow-scripts allow-forms">` dengan CSP `<meta>`, navigation guard, & in-memory storage polyfill).
 - `TaskBenchmarkPane.tsx`: Daftar task per fase & papan Kanban, filter status/kompleksitas, Langkah 0 Onboarding drawer, status Stage 2 enrichment, tombol `Pertajam Prompt` per task, & progress bar.
 - `ProgressBanner.tsx`: Indikator progres live dari SSE (`step / total`, label, pulse dot, progress bar).
 - `CopyButton.tsx` & `Icons.tsx`: Tombol salin clipboard dengan feedback state dan ikon SVG inline.
@@ -61,7 +61,7 @@ Dokumen ini menjadi peta konteks utama bagi developer kolaborator maupun sesi AI
 ### Local MCP Server (`mcp/`)
 - `mcp/server.mjs` (dijalankan via `npm run mcp` atau didaftarkan di `mcp_config.json` Antigravity):
   - Berkomunikasi via stdio (`@modelcontextprotocol/sdk` + `zod`) langsung ke SQLite `./data/ai-planner.db` dalam mode WAL + `busy_timeout = 5000` (sinkron real-time dengan web app Next.js tanpa pernah membaca `settings.api_key`).
-  - Menyediakan 6 MCP tools: `list_projects`, `get_project_context`, `get_next_task`, `update_task_status`, `get_design_screen`, dan `export_workspace_files`.
+  - Menyediakan 7 MCP tools: `list_projects`, `get_project_context`, `get_next_task`, `update_task_status`, `get_design_screen`, `export_workspace_files`, dan `save_design_spec` (two-way sync `DESIGN.md` final buatan coding agent ke tabel `design_specs`).
   - Dilengkapi guard path untuk menolak penulisan keluar target workspace maupun ke folder `.git` dan `data/` milik AI-Planner.
 
 ### Database SQLite & Drizzle (`src/db/`)
@@ -79,7 +79,7 @@ Tabel didefinisikan di `src/db/schema.ts` dan dibuat/dimigrasi otomatis oleh `en
 ### API Endpoints (`src/app/api/`)
 - **Projects:** `GET/POST /api/projects`, `GET/PATCH/DELETE /api/projects/[id]`
 - **Planning & Chat:** `POST /api/projects/[id]/clarify` (SSE/JSON), `POST /api/projects/[id]/chat` (SSE/JSON), `PATCH /api/projects/[id]/prd`
-- **App Flow & Design Spec:** `POST /api/projects/[id]/flows/generate` (SSE/JSON), `POST /api/projects/[id]/design-specs/generate` (SSE/JSON)
+- **App Flow & Design Spec:** `POST /api/projects/[id]/flows/generate` (SSE/JSON), `POST /api/projects/[id]/design-specs/generate` (SSE/JSON), `POST /api/projects/[id]/design-specs/import`
 - **Tasks:** `POST /api/projects/[id]/tasks/generate` (Stage 1, SSE/JSON), `POST /api/projects/[id]/tasks/enrich` (Stage 2 paralel, SSE/JSON), `PATCH/DELETE /api/tasks/[taskId]`, `POST /api/tasks/[taskId]/prompt` (single task `Pertajam Prompt`)
 - **Designs:** `POST /api/projects/[id]/designs/generate` (SSE/JSON), `POST /api/projects/[id]/designs/import`, `POST /api/designs/[screenId]/revise` (SSE/JSON), `DELETE /api/designs/[screenId]`
 - **Export:** `GET /api/projects/[id]/export?format=zip|prd|tasks|agent-prompt|design-html|flow|design-spec|agents-md`
@@ -90,7 +90,7 @@ Tabel didefinisikan di `src/db/schema.ts` dan dibuat/dimigrasi otomatis oleh `en
 
 ## 3. Catatan Status Rilis (`v2.0`)
 
-- Branch **`main`** sudah memuat seluruh implementasi lengkap **Fase 1-3 + Engine Upgrade + Security Hardening + Fase 4A (Context Layer: App Flow & `DESIGN.md`) + Fase 4B (`ai-planner-mcp`) + Fase 4C (Blueprints & `.blueprint.json` Export/Import)**.
+- Branch **`main`** sudah memuat seluruh implementasi lengkap **Fase 1-3 + Engine Upgrade + Security Hardening + Fase 4A (Context Layer: App Flow & `DESIGN.md`) + Fase 4B (`ai-planner-mcp`) + Fase 4C (Blueprints & `.blueprint.json` Export/Import)**. Update **Fase 4D (Agent-Driven UX Brief & Two-Way `DESIGN.md` via API/MCP `save_design_spec`)** aktif dikembangkan pada branch integrasi `dev`.
 - Tidak ada script migrasi terpisah yang wajib dijalankan manual: `getDb()` memanggil `ensureSchema()` otomatis pada akses pertama dan membuat/memigrasi `./data/ai-planner.db`.
 - Untuk menguji fitur UI tanpa menghabiskan kuota API key, aktifkan **Mode Template** di halaman `/settings`.
 

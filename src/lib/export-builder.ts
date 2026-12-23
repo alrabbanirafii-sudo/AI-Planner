@@ -40,7 +40,7 @@ function buildTaskContextNote(
     /ui|tampilan|halaman|komponen|layar|dashboard|form/i.test(task.title);
 
   if (isUiTask && contextExtras.latestDesignSpec) {
-    hints.push("- Acuan Design System: ikuti token warna, tipografi, dan state matrix di `DESIGN.md`.");
+    hints.push("- Acuan UX & UI: baca `DESIGN.md` (inventaris layar, state matrix, dan delegasi/aturan visual agent).");
   }
 
   if (isUiTask && contextExtras.designs && contextExtras.designs.length > 0) {

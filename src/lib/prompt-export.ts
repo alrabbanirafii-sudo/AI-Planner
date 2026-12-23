@@ -71,7 +71,7 @@ export function buildAgentsMd(params: {
   }
   if (latestDesignSpec) {
     contextFiles.push(
-      `- \`DESIGN.md\` — Design System tokens, aturan anti-AI-slop, inventaris layar, dan state matrix (v${latestDesignSpec.versionNumber}).`
+      `- \`DESIGN.md\` — UX & UI Brief (karakter produk, inventaris layar, state matrix, dan delegasi visual) atau Design System final buatan agent (v${latestDesignSpec.versionNumber}).`
     );
   }
   if (designs.length > 0) {
@@ -99,7 +99,7 @@ export function buildAgentsMd(params: {
     "",
     "## Aturan Eksekusi Wajib",
     "1. **Ikuti Satu Sumber Kebenaran Persistensi:** Patuhi arsitektur penyimpanan yang tertulis di `PRD.md` & `FLOW.md` (jangan mencampur localStorage dan DB server secara bertentangan).",
-    "2. **Patuhi Design Spec & Anti-Slop:** Untuk seluruh task UI, ikuti token warna, tipografi, dan state matrix di `DESIGN.md` serta referensi `designs/*.html` (hapus Tailwind Play CDN & `window.alert()` saat konversi ke kode produksi).",
+    "2. **Rancang Visual via Skill Agent & Patuhi UX Brief (`DESIGN.md`):** Baca `DESIGN.md` untuk inventaris layar, hierarki informasi, micro-copy, dan state matrix. Jika `DESIGN.md` masih berupa UX Brief (belum mengunci token visual), rancang Design System orisinalmu sendiri (palet warna, tipografi, spacing, radius) menggunakan skill desain yang terpasang di workspace (misal `antislop`, `impeccable`, `ui-ux-pro-max`) sebelum menulis komponen UI; jika user sudah mengimpor/menyimpan Design System final di `DESIGN.md`, patuhi token tersebut. Untuk referensi `designs/*.html`, hapus Tailwind Play CDN & `window.alert()` saat konversi ke kode produksi.",
     "3. **Kerjakan Task Secara Atomik:** Fokus pada 1 kode task di `TASKS.md` per sesi, penuhi semua Acceptance Criteria, dan tangani empty/loading/error state.",
     "4. **Verifikasi Sebelum Selesai:** Setelah mengubah kode, selalu jalankan build/typecheck/lint (`npm run lint`, `npx tsc --noEmit`, `npm run build` atau sesuai stack) dan pastikan tidak ada error.",
     "",
@@ -126,7 +126,7 @@ export function buildAgentKickoffPrompt(
   }
   if (contextExtras?.latestDesignSpec) {
     extraReadSteps.push(
-      "   - Baca `DESIGN.md` untuk token warna, komponen wajib, dan state matrix UI."
+      "   - Baca `DESIGN.md` untuk memahami UX Brief (inventaris layar, hierarki informasi, state matrix) dan cek apakah visual tokens didelegasikan ke skill desainmu atau sudah dikunci oleh user."
     );
   }
   if (contextExtras?.designs && contextExtras.designs.length > 0) {
