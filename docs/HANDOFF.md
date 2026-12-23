@@ -42,6 +42,7 @@ Dokumen ini menjadi peta konteks utama bagi developer kolaborator maupun sesi AI
 - `DesignCanvasPane.tsx`: Tab **Desain** dengan 2 sub-mode: **UX Brief & `DESIGN.md`** (menyusun UX & UI Brief dengan delegasi visual penuh ke skill desain coding agent + **Impor / Paste `DESIGN.md` Final**) dan **Quick Wireframe & Preview HTML** (multi-layar & multi-versi, form tambah/revisi layar, **Impor HTML Eksternal**, toolbar HP/Desktop/Zoom/HTML code view, auto-fit mobile scale via `ResizeObserver`, unduh `.html`, salin UI-to-Code prompt, dan `<iframe sandbox="allow-scripts allow-forms">` dengan CSP `<meta>`, navigation guard, & in-memory storage polyfill).
 - `TaskBenchmarkPane.tsx`: Daftar task per fase & papan Kanban, filter status/kompleksitas, Langkah 0 Onboarding drawer, status Stage 2 enrichment, tombol `Pertajam Prompt` per task, & progress bar.
 - `ProgressBanner.tsx`: Indikator progres live dari SSE (`step / total`, label, pulse dot, progress bar).
+- `ProjectGitPanel.tsx`: Panel inline **Git & GitHub Workflow (Solo)** di halaman proyek untuk mengatur pola branching agent, path folder lokal, repo GitHub, cek status Git lokal, 1-klik `Sync Docs ke Folder`, buat repo GitHub baru, dan buat Pull Request.
 - `CopyButton.tsx` & `Icons.tsx`: Tombol salin clipboard dengan feedback state dan ikon SVG inline.
 
 ### Engine LLM, Export, Keamanan & Blueprint (`src/lib/`)
@@ -56,6 +57,7 @@ Dokumen ini menjadi peta konteks utama bagi developer kolaborator maupun sesi AI
 - `export-builder.ts` & `prompt-export.ts`: Generator `AGENTS.md`, `FLOW.md`, `DESIGN.md`, `PRD.md`, `TASKS.md`, `ANTIGRAVITY_START_PROMPT.md`, prompt UI-to-Code, Langkah 0 Onboarding, dan Smart Archive ZIP (termasuk sanitasi nama file entry ZIP).
 - `templates-catalog.ts` & `template-service.ts`: 5 blueprint bawaan + CRUD `custom_templates` + snapshot/restore `flow` & `designSpec` + ekspor `.blueprint.json` (`buildBlueprintExportPayload`) + impor validasi ketat (`importCustomBlueprint`) + `resolveUniqueCustomSlug`.
 - `crypto.ts` & `security.ts`: Enkripsi AES-256-GCM API key, `verifySameOrigin`, `checkRateLimit`, `validateProviderBaseUrl` (anti-SSRF), `isValidProjectStatus`, & `assertMaxLength`.
+- `git-github.ts`: Helper Git lokal (`execFileSync` aman tanpa shell interpolation untuk `getLocalGitStatus` dan `syncProjectDocsToWorkspace`) + client REST GitHub API (`testGithubToken`, `createGithubRepo`, `listGithubBranches`, `createGithubPullRequest`).
 - `simulation.ts`, `model-recommendations.ts`, `project-loader.ts`, `serializers.ts`: Simulasi offline Mode Template (termasuk fallback Flow & Design Spec), pemetaan tier model, loader bundle lengkap proyek (`loadProjectBundle`), dan serializer tipe.
 
 ### Local MCP Server (`mcp/`)
@@ -84,13 +86,15 @@ Tabel didefinisikan di `src/db/schema.ts` dan dibuat/dimigrasi otomatis oleh `en
 - **Designs:** `POST /api/projects/[id]/designs/generate` (SSE/JSON), `POST /api/projects/[id]/designs/import`, `POST /api/designs/[screenId]/revise` (SSE/JSON), `DELETE /api/designs/[screenId]`
 - **Export:** `GET /api/projects/[id]/export?format=zip|prd|tasks|agent-prompt|design-html|flow|design-spec|agents-md`
 - **Blueprints / Templates:** `GET /api/templates`, `POST /api/templates/import`, `GET/DELETE /api/templates/[slug]`, `GET /api/templates/[slug]/export`, `POST /api/templates/[slug]/use`, `POST /api/projects/[id]/save-template`
-- **Settings:** `GET/PUT /api/settings` (mengembalikan `mcpInfo: { serverPath, dbPath }`), `POST /api/settings/test`
+- **Settings:** `GET/PUT /api/settings` (mengembalikan `mcpInfo: { serverPath, dbPath }`), `POST /api/settings/test`, `POST /api/settings/github-test`
+- **Git & GitHub (Fase 5):** `GET /api/projects/[id]/git/status`, `POST /api/projects/[id]/git/sync-docs`, `POST /api/projects/[id]/github/repo`, `POST /api/projects/[id]/github/pr`
 
 ---
 
 ## 3. Catatan Status Rilis (`v2.0`)
 
-- Branch **`main`** sudah memuat seluruh implementasi lengkap **Fase 1-3 + Engine Upgrade + Security Hardening + Fase 4A (Context Layer: App Flow & `DESIGN.md`) + Fase 4B (`ai-planner-mcp`) + Fase 4C (Blueprints & `.blueprint.json` Export/Import)**. Update **Fase 4D (Agent-Driven UX Brief & Two-Way `DESIGN.md` via API/MCP `save_design_spec`)** aktif dikembangkan pada branch integrasi `dev`.
+- Branch **`main`** sudah memuat seluruh implementasi lengkap **Fase 1-3 + Engine Upgrade + Security Hardening + Fase 4A (Context Layer: App Flow & `DESIGN.md`) + Fase 4B (`ai-planner-mcp`) + Fase 4C (Blueprints & `.blueprint.json` Export/Import) + Fase 4D (Agent-Driven UX Brief & Two-Way `DESIGN.md`)**.
+- **Fase 5 (Solo Git & GitHub Workflow)** aktif diuji pada branch integrasi `dev` sebelum digabung ke `main`.
 - Tidak ada script migrasi terpisah yang wajib dijalankan manual: `getDb()` memanggil `ensureSchema()` otomatis pada akses pertama dan membuat/memigrasi `./data/ai-planner.db`.
 - Untuk menguji fitur UI tanpa menghabiskan kuota API key, aktifkan **Mode Template** di halaman `/settings`.
 

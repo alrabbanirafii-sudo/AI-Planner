@@ -29,6 +29,8 @@ export async function PUT(request: Request) {
       model?: string;
       apiKey?: string;
       clearApiKey?: boolean;
+      githubToken?: string;
+      clearGithubToken?: boolean;
       baseUrl?: string;
       theme?: string;
       preferredAgent?: string;
@@ -55,6 +57,13 @@ export async function PUT(request: Request) {
       nextApiKey = "";
     } else if (typeof body.apiKey === "string" && body.apiKey.trim()) {
       nextApiKey = body.apiKey.trim();
+    }
+
+    let nextGithubToken = current.githubToken;
+    if (body.clearGithubToken) {
+      nextGithubToken = "";
+    } else if (typeof body.githubToken === "string" && body.githubToken.trim()) {
+      nextGithubToken = body.githubToken.trim();
     }
 
     const rawBaseUrl =
@@ -91,6 +100,7 @@ export async function PUT(request: Request) {
         provider: nextProvider,
         model: nextModel,
         apiKey: encryptSecret(nextApiKey),
+        githubToken: encryptSecret(nextGithubToken),
         baseUrl: nextBaseUrl,
         theme: nextTheme,
         preferredAgent: nextAgent,

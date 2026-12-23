@@ -17,6 +17,7 @@ import { DesignCanvasPane } from "@/components/DesignCanvasPane";
 import { FlowDiagramPane } from "@/components/FlowDiagramPane";
 import { PrdDocumentPane } from "@/components/PrdDocumentPane";
 import { ProgressBanner } from "@/components/ProgressBanner";
+import { ProjectGitPanel } from "@/components/ProjectGitPanel";
 import { TaskBenchmarkPane } from "@/components/TaskBenchmarkPane";
 import {
   ClientApiError,
@@ -98,6 +99,7 @@ function ProjectWorkspaceContent({
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
+  const [gitPanelOpen, setGitPanelOpen] = useState(false);
   const [tplTitleDraft, setTplTitleDraft] = useState("");
   const [tplSummaryDraft, setTplSummaryDraft] = useState("");
   const [savingTemplate, setSavingTemplate] = useState(false);
@@ -908,6 +910,17 @@ function ProjectWorkspaceContent({
                   Simpan Template
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setGitPanelOpen((v) => !v)}
+                className={`min-h-[32px] px-2.5 rounded text-xs font-medium border transition-colors whitespace-nowrap ${
+                  gitPanelOpen
+                    ? "border-[var(--accent-text)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                }`}
+              >
+                Git & GitHub
+              </button>
             </div>
           )}
 
@@ -919,6 +932,16 @@ function ProjectWorkspaceContent({
             )}
             {project.recommendedTarget && (
               <span>Target: {project.recommendedTarget}</span>
+            )}
+            {project.githubRepo && (
+              <a
+                href={`https://github.com/${project.githubRepo}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-2 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] font-mono text-[var(--accent-text)] hover:underline"
+              >
+                {project.githubRepo}
+              </a>
             )}
             {tasks.length > 0 && (
               <span className="text-[var(--accent-text)] font-medium">
@@ -1016,6 +1039,20 @@ function ProjectWorkspaceContent({
           </button>
         </div>
       </div>
+
+      {/* Git & GitHub Inline Panel */}
+      {gitPanelOpen && (
+        <ProjectGitPanel
+          project={project}
+          hasGithubToken={settings.hasGithubToken}
+          onProjectUpdated={(nextProject) =>
+            setBundle((prev) =>
+              prev ? { ...prev, project: nextProject } : prev
+            )
+          }
+          onClose={() => setGitPanelOpen(false)}
+        />
+      )}
 
       {/* Save as Custom Template Inline Panel */}
       {saveTemplateOpen && (

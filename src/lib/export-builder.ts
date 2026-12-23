@@ -2,6 +2,7 @@ import JSZip from "jszip";
 import {
   buildAgentKickoffPrompt,
   buildAgentsMd,
+  suggestTaskBranchName,
   type ExportContextExtras,
 } from "@/lib/prompt-export";
 import type {
@@ -91,6 +92,9 @@ export function buildTasksMarkdown(
       `- **Kompleksitas:** ${task.complexity.toUpperCase()}`,
       `- **Rekomendasi Model:** ${task.recommendation.antigravityLabel} (${task.recommendation.recommendedModels.join(", ")})`,
       `- **Alasan Pemilihan Model:** ${task.recommendation.reason}`,
+      ...(project.gitWorkflowMode === "feature_branch"
+        ? [`- **Saran Branch:** \`${suggestTaskBranchName(task)}\``]
+        : []),
       "",
       task.description,
       ""

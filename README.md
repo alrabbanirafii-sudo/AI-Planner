@@ -33,6 +33,11 @@ Workbench perencanaan produk berbahasa Indonesia untuk membantu alur **vibe codi
 6. **Local MCP Server `ai-planner-mcp` (Fase 4B + Fase 4D)**
    - Jalankan `npm run mcp` (atau daftarkan di `mcp_config.json` dari halaman `/settings`) agar coding agent bisa memanggil `list_projects`, `get_project_context`, `get_next_task`, `update_task_status`, `get_design_screen`, `export_workspace_files`, dan **`save_design_spec`** (menyimpan balik `DESIGN.md` final buatan agent) langsung tanpa copy-paste manual.
 
+7. **Solo Git & GitHub Workflow (Fase 5)**
+   - Simpan **GitHub Personal Access Token (PAT)** terenkripsi AES-256-GCM di `/settings` + tes koneksi akun GitHub.
+   - Panel **Git & GitHub** per proyek: pilih pola branching (`Solo main + dev`, `Eksperimen Aman main + dev + feat/*`, atau bebas), pantau status branch lokal, 1-klik **Sync Docs ke Folder**, **Buat Repo GitHub**, dan **Buat Pull Request** (dengan deskripsi otomatis dari task selesai).
+   - Aturan branching & saran nama branch per task otomatis ikut masuk ke `AGENTS.md`, `ANTIGRAVITY_START_PROMPT.md`, `TASKS.md`, dan MCP `get_next_task`.
+
 ## Tech Stack
 
 - **Framework:** Next.js `16.5.0` (App Router, `cacheComponents: true`) + React `19.3.1` + TypeScript

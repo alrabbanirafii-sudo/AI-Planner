@@ -183,6 +183,18 @@ function buildAgentsMdContent({ project, latestPrd, latestFlow, latestDesignSpec
     "- `TASKS.md` & `prompts/*.md` — Daftar task bertahap beserta kriteria selesai."
   );
 
+  const gitMode = project.git_workflow_mode || "solo_dev";
+  const gitRules =
+    gitMode === "feature_branch"
+      ? [
+          "5. **Disiplin Git & Branching (Eksperimen Aman):** Dilarang ngoding langsung di `main`. Buat branch baru `feat/<kode-task>-<nama>` dari `dev` untuk setiap task atau eksperimen, commit setelah lulus lint/typecheck/build, merge ke `dev` untuk testing, lalu merge ke `main` hanya jika sudah stabil.",
+        ]
+      : gitMode === "solo_dev"
+      ? [
+          "5. **Disiplin Git & Branching (Solo `main + dev`):** Dilarang ngoding langsung di `main`. Kerjakan di branch `dev`, commit berkala setelah lulus lint/typecheck/build, lalu merge ke `main` setelah dites.",
+        ]
+      : [];
+
   return [
     `# AGENTS.md — Aturan Coding Agent untuk ${project.title}`,
     "",
@@ -191,6 +203,16 @@ function buildAgentsMdContent({ project, latestPrd, latestFlow, latestDesignSpec
     `- **Ide Utama:** ${project.idea}`,
     `- **Stack Utama:** ${project.tech_stack_summary || "Lihat PRD.md bagian Tech Stack"}`,
     `- **Target Platform:** ${project.recommended_target || "Sesuai PRD.md"}`,
+    `- **Git Workflow:** ${
+      gitMode === "feature_branch"
+        ? "Eksperimen Aman (main + dev + branch feat/per-task)"
+        : gitMode === "none"
+        ? "Bebas / Tidak diwajibkan"
+        : "Solo (main + dev)"
+    }`,
+    ...(project.github_repo
+      ? [`- **Repo GitHub:** https://github.com/${project.github_repo}`]
+      : []),
     "",
     "## Sumber Kebenaran (Context Files)",
     ...contextFiles,
@@ -200,6 +222,7 @@ function buildAgentsMdContent({ project, latestPrd, latestFlow, latestDesignSpec
     "2. **Rancang Visual via Skill Agent & Patuhi UX Brief (`DESIGN.md`):** Baca `DESIGN.md` untuk inventaris layar, hierarki informasi, micro-copy, dan state matrix. Jika `DESIGN.md` masih berupa UX Brief (belum mengunci token visual), rancang Design System orisinalmu sendiri (palet warna, tipografi, spacing, radius) menggunakan skill desain yang terpasang di workspace (misal `antislop`, `impeccable`, `ui-ux-pro-max`) sebelum menulis komponen UI; jika user sudah menyimpan Design System final di `DESIGN.md`, patuhi token tersebut. Untuk referensi `designs/*.html`, hapus Tailwind Play CDN & `window.alert()` saat konversi ke kode produksi.",
     "3. **Kerjakan Task Secara Atomik:** Fokus pada 1 kode task per sesi, penuhi semua Acceptance Criteria, dan tangani empty/loading/error state.",
     "4. **Verifikasi Sebelum Selesai:** Selalu jalankan build/typecheck/lint setelah perubahan.",
+    ...gitRules,
     "",
   ].join("\n");
 }
@@ -292,6 +315,16 @@ function buildKickoffMarkdownContent({
       `   - Cek folder \`designs/\` (${screens
         .map((s) => s.slug || s.name)
         .join(", ")}) sebagai acuan visual layar.`
+    );
+  }
+  const gitMode = project.git_workflow_mode || "solo_dev";
+  if (gitMode !== "none") {
+    extraSteps.push(
+      `   - Pastikan Git siap (\`git init\`, \`.gitignore\`, branch \`dev\` dari \`main\`${
+        project.github_repo
+          ? `, remote \`origin\` ke \`https://github.com/${project.github_repo}.git\``
+          : ""
+      }).`
     );
   }
 
@@ -593,6 +626,16 @@ server.registerTool(
           notes: target.notes,
           antigravityPrompt: target.antigravity_prompt,
           contextHints,
+          ...(proj.git_workflow_mode === "feature_branch"
+            ? {
+                suggestedBranch: `feat/${[
+                  slugifyFilename(target.code),
+                  slugifyFilename(target.title).slice(0, 32).replace(/-+$/g, ""),
+                ]
+                  .filter(Boolean)
+                  .join("-")}`,
+              }
+            : {}),
         },
       });
     } finally {
