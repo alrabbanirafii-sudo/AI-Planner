@@ -34,6 +34,11 @@ interface DesignCanvasPaneProps {
     stylePreset: DesignStylePreset;
     customInstruction?: string;
   }) => Promise<void>;
+  onImportDesignSpec?: (params: {
+    markdown: string;
+    summary?: string;
+    stylePreset?: DesignStylePreset;
+  }) => Promise<boolean>;
   onImportExternalHtml?: (params: {
     screenId?: string;
     screenName?: string;
@@ -153,6 +158,7 @@ export function DesignCanvasPane({
   progress = null,
   specProgress = null,
   onGenerateDesignSpec,
+  onImportDesignSpec,
   onImportExternalHtml,
   onGenerateScreen,
   onReviseScreen,
@@ -166,6 +172,10 @@ export function DesignCanvasPane({
   const [selectedSpecVer, setSelectedSpecVer] = useState<number | null>(null);
   const [specStyle, setSpecStyle] = useState<DesignStylePreset>("auto");
   const [specNote, setSpecNote] = useState("");
+  const [showSpecImportForm, setShowSpecImportForm] = useState(false);
+  const [importSpecMarkdown, setImportSpecMarkdown] = useState("");
+  const [importSpecSummary, setImportSpecSummary] = useState("");
+  const [importSpecError, setImportSpecError] = useState<string | null>(null);
 
   // Wireframe & Preview HTML state
   const [selectedScreenId, setSelectedScreenId] = useState<string | null>(null);
@@ -317,6 +327,124 @@ export function DesignCanvasPane({
     setMobileSubTab("canvas");
   };
 
+  const handleSpecFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file) return;
+    setImportSpecError(null);
+    if (file.size > 200_000) {
+      setImportSpecError("Ukuran file DESIGN.md melebihi batas 200 KB.");
+      input.value = "";
+      return;
+    }
+    try {
+      const text = await file.text();
+      setImportSpecMarkdown(text);
+    } catch {
+      setImportSpecError("Gagal membaca file Markdown.");
+    } finally {
+      input.value = "";
+    }
+  };
+
+  const handleSpecImportSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onImportDesignSpec) return;
+    const trimmed = importSpecMarkdown.trim();
+    if (trimmed.length < 30) {
+      setImportSpecError("Isi DESIGN.md wajib diisi (minimal 30 karakter).");
+      return;
+    }
+    setImportSpecError(null);
+    const ok = await onImportDesignSpec({
+      markdown: trimmed,
+      summary: importSpecSummary.trim() || undefined,
+      stylePreset: specStyle,
+    });
+    if (ok) {
+      setImportSpecMarkdown("");
+      setImportSpecSummary("");
+      setShowSpecImportForm(false);
+      setSelectedSpecVer(null);
+    }
+  };
+
+  const renderSpecImportPanel = () => {
+    if (!showSpecImportForm || !onImportDesignSpec) return null;
+    return (
+      <form
+        onSubmit={(e) => void handleSpecImportSubmit(e)}
+        className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 space-y-3"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-[var(--text-primary)]">
+              Impor / Paste DESIGN.md Final
+            </h3>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Simpan balik Design System buatan coding agent (Antigravity / Claude Pro / Stitch) sebagai versi baru di riwayat proyek.
+            </p>
+          </div>
+          <label className="inline-flex items-center justify-center min-h-[36px] px-3 rounded-md text-xs font-semibold border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer shrink-0 whitespace-nowrap">
+            <span>Pilih File .md</span>
+            <input
+              type="file"
+              accept=".md,.markdown,.txt,text/markdown,text/plain"
+              onChange={(e) => void handleSpecFileChange(e)}
+              className="sr-only"
+            />
+          </label>
+        </div>
+
+        <input
+          type="text"
+          value={importSpecSummary}
+          onChange={(e) => setImportSpecSummary(e.target.value)}
+          placeholder="Ringkasan singkat (opsional), misal: Design System final dari Claude + antislop"
+          aria-label="Ringkasan DESIGN.md impor"
+          className="w-full min-h-[38px] px-3 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[var(--border-strong)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+        />
+
+        <textarea
+          value={importSpecMarkdown}
+          onChange={(e) => setImportSpecMarkdown(e.target.value)}
+          rows={7}
+          placeholder="# Design System: Nama Proyek&#10;&#10;Tempel isi DESIGN.md final buatan agent atau hasil skill desain..."
+          aria-label="Isi Markdown DESIGN.md"
+          className="w-full p-3 rounded-md text-xs font-mono bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[var(--border-strong)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+        />
+
+        {importSpecError && (
+          <p role="alert" className="text-xs font-medium text-[var(--danger)]">
+            {importSpecError}
+          </p>
+        )}
+
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setShowSpecImportForm(false);
+              setImportSpecError(null);
+            }}
+            className="min-h-[36px] px-3.5 rounded-md text-xs font-semibold border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          >
+            Batal
+          </button>
+          <button
+            type="submit"
+            disabled={isSpecBusy}
+            className="min-h-[36px] px-4 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 whitespace-nowrap"
+          >
+            {isSpecBusy ? "Menyimpan..." : "Simpan sebagai DESIGN.md Baru"}
+          </button>
+        </div>
+      </form>
+    );
+  };
+
   const frameWidthPx = effectiveDevice === "mobile" ? 390 : 1080;
   const frameHeightPx = effectiveDevice === "mobile" ? 720 : 660;
   const baseScale = zoomPct / 100;
@@ -332,7 +460,7 @@ export function DesignCanvasPane({
         <div
           role="tablist"
           aria-label="Mode Desain UI"
-          className="inline-flex p-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] self-start"
+          className="flex flex-nowrap overflow-x-auto max-w-full w-fit sm:shrink-0 p-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] self-start"
         >
           <button
             type="button"
@@ -345,7 +473,7 @@ export function DesignCanvasPane({
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
-            Design Spec & Prompt AI ({designSpecs.length})
+            UX Brief & DESIGN.md ({designSpecs.length})
           </button>
           <button
             type="button"
@@ -364,7 +492,7 @@ export function DesignCanvasPane({
 
         <p className="text-xs text-[var(--text-muted)]">
           {designSubMode === "spec"
-            ? "Rekomendasi anti-AI-slop: susun DESIGN.md + salin prompt ke Claude Pro / Stitch / v0."
+            ? "Susun UX Brief (visual diserahkan penuh ke skill desain agent-mu) atau impor DESIGN.md final buatan agent."
             : "Uji alur klik cepat di sandbox atau tempel HTML eksternal hasil AI Pro."}
         </p>
       </div>
@@ -400,90 +528,109 @@ export function DesignCanvasPane({
           )}
 
           {!activeSpec ? (
-            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:p-8 max-w-2xl mx-auto space-y-5">
-              <div className="space-y-1.5">
-                <h2 className="text-lg font-bold text-[var(--text-primary)]">
-                  Design System & Prompt Desain Anti-Slop (DESIGN.md)
-                </h2>
-                <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
-                  Susun spesifikasi token warna HEX, tipografi, inventaris layar, dan state matrix yang akurat, lalu salin prompt siap paste ke{" "}
-                  <strong>Claude Pro, Google AI Studio / Stitch, v0, atau Antigravity</strong>.
-                </p>
+            <div className="space-y-4 max-w-2xl mx-auto">
+              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:p-8 space-y-5">
+                <div className="space-y-1.5">
+                  <h2 className="text-lg font-bold text-[var(--text-primary)]">
+                    UX & UI Brief: Visual Diserahkan ke Agent (DESIGN.md)
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
+                    AI-Planner menyusun inventaris layar, hierarki informasi, state matrix, dan micro-copy Bahasa Indonesia tanpa mengunci palet warna atau font slop. Keputusan visual diserahkan penuh ke coding agent kamu (<strong>Antigravity, Claude Code, Claude Pro, Stitch, atau v0</strong>) agar bebas memakai skill desainnya (<code>antislop</code>, <code>impeccable</code>, <code>ui-ux-pro-max</code>, dll.).
+                  </p>
+                </div>
+
+                {onGenerateDesignSpec && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void onGenerateDesignSpec({
+                        stylePreset: specStyle,
+                        customInstruction: specNote,
+                      }).then(() => {
+                        setSpecNote("");
+                        setSelectedSpecVer(null);
+                      });
+                    }}
+                    className="space-y-4"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label
+                          htmlFor="spec-style-init"
+                          className="block text-xs font-semibold text-[var(--text-secondary)] mb-1"
+                        >
+                          Nuansa domain (opsional)
+                        </label>
+                        <select
+                          id="spec-style-init"
+                          value={specStyle}
+                          onChange={(e) =>
+                            setSpecStyle(e.target.value as DesignStylePreset)
+                          }
+                          className="w-full py-2.5 px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                        >
+                          <option value="auto">Otomatis dari Domain PRD</option>
+                          <option value="clean">Nuansa Bersih & Lega</option>
+                          <option value="dark">Nuansa Gelap Workbench</option>
+                          <option value="editorial">Nuansa Hangat Editorial</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="spec-note-init"
+                          className="block text-xs font-semibold text-[var(--text-secondary)] mb-1"
+                        >
+                          Catatan preferensi (opsional)
+                        </label>
+                        <input
+                          id="spec-note-init"
+                          type="text"
+                          value={specNote}
+                          onChange={(e) => setSpecNote(e.target.value)}
+                          placeholder="Biarkan kosong agar 100% diserahkan ke agent, atau tulis preferensi khusus"
+                          className="w-full min-h-[40px] px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="submit"
+                        disabled={isSpecBusy}
+                        className="min-h-[42px] px-5 rounded-md text-sm font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 whitespace-nowrap"
+                      >
+                        {isSpecBusy
+                          ? "Menyusun UX Brief..."
+                          : "Generate UX Brief (DESIGN.md)"}
+                      </button>
+                      {onImportDesignSpec && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowSpecImportForm((prev) => !prev);
+                            setImportSpecError(null);
+                          }}
+                          className="min-h-[42px] px-4 rounded-md text-xs font-semibold border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] whitespace-nowrap"
+                        >
+                          {showSpecImportForm
+                            ? "Tutup Impor"
+                            : "Impor / Paste DESIGN.md"}
+                        </button>
+                      )}
+                    </div>
+
+                    {isSpecBusy && (
+                      <ProgressBanner
+                        progress={specProgress}
+                        fallbackLabel="Menyusun UX & UI Brief (DESIGN.md)..."
+                        compact
+                      />
+                    )}
+                  </form>
+                )}
               </div>
 
-              {onGenerateDesignSpec && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void onGenerateDesignSpec({
-                      stylePreset: specStyle,
-                      customInstruction: specNote,
-                    }).then(() => {
-                      setSpecNote("");
-                      setSelectedSpecVer(null);
-                    });
-                  }}
-                  className="space-y-4"
-                >
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label
-                        htmlFor="spec-style-init"
-                        className="block text-xs font-semibold text-[var(--text-secondary)] mb-1"
-                      >
-                        Arah gaya visual
-                      </label>
-                      <select
-                        id="spec-style-init"
-                        value={specStyle}
-                        onChange={(e) =>
-                          setSpecStyle(e.target.value as DesignStylePreset)
-                        }
-                        className="w-full py-2.5 px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
-                      >
-                        <option value="auto">Otomatis dari Domain PRD</option>
-                        <option value="clean">Clean Minimalist</option>
-                        <option value="dark">Modern Dark Workbench</option>
-                        <option value="editorial">Warm Editorial</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label
-                        htmlFor="spec-note-init"
-                        className="block text-xs font-semibold text-[var(--text-secondary)] mb-1"
-                      >
-                        Referensi gaya / catatan (opsional)
-                      </label>
-                      <input
-                        id="spec-note-init"
-                        type="text"
-                        value={specNote}
-                        onChange={(e) => setSpecNote(e.target.value)}
-                        placeholder="Misal: bersih seperti Linear, aksen hijau zamrud"
-                        className="w-full min-h-[40px] px-3 rounded-md text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
-                      />
-                    </div>
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={isSpecBusy}
-                    className="min-h-[42px] px-5 rounded-md text-sm font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60"
-                  >
-                    {isSpecBusy
-                      ? "Menyusun DESIGN.md..."
-                      : "Generate DESIGN.md & Prompt Desain"}
-                  </button>
-
-                  {isSpecBusy && (
-                    <ProgressBanner
-                      progress={specProgress}
-                      fallbackLabel="Menyusun DESIGN.md & Prompt Desain anti-slop..."
-                      compact
-                    />
-                  )}
-                </form>
-              )}
+              {renderSpecImportPanel()}
             </div>
           ) : (
             <div className="space-y-4">
@@ -511,9 +658,23 @@ export function DesignCanvasPane({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {onImportDesignSpec && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSpecImportForm((prev) => !prev);
+                        setImportSpecError(null);
+                      }}
+                      className="inline-flex items-center min-h-[38px] px-3 rounded-md text-xs font-semibold shrink-0 whitespace-nowrap border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
+                    >
+                      {showSpecImportForm
+                        ? "Tutup Impor"
+                        : "Impor / Paste DESIGN.md"}
+                    </button>
+                  )}
                   <a
                     href={`/api/projects/${project.id}/export?format=design-spec`}
-                    className="inline-flex items-center min-h-[38px] px-3 rounded-md text-xs font-medium whitespace-nowrap border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
+                    className="inline-flex items-center min-h-[38px] px-3 rounded-md text-xs font-medium shrink-0 whitespace-nowrap border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
                   >
                     Unduh DESIGN.md
                   </a>
@@ -523,11 +684,13 @@ export function DesignCanvasPane({
                   />
                   <CopyButton
                     text={activeSpec.externalPrompt}
-                    label="Salin Prompt ke AI Pro"
+                    label="Salin Prompt ke Agent"
                     variant="primary"
                   />
                 </div>
               </div>
+
+              {renderSpecImportPanel()}
 
               {/* Regenerate Spec Form */}
               {onGenerateDesignSpec && (
@@ -555,26 +718,26 @@ export function DesignCanvasPane({
                     }
                     className="sm:w-48 py-2 px-2.5 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
                   >
-                    <option value="auto">Gaya: Otomatis</option>
-                    <option value="clean">Clean Minimalist</option>
-                    <option value="dark">Dark Workbench</option>
-                    <option value="editorial">Warm Editorial</option>
+                    <option value="auto">Nuansa: Otomatis</option>
+                    <option value="clean">Nuansa Bersih</option>
+                    <option value="dark">Nuansa Gelap</option>
+                    <option value="editorial">Nuansa Editorial</option>
                   </select>
                   <label htmlFor="spec-note-regen" className="sr-only">
-                    Instruksi pembaruan Design Spec
+                    Instruksi pembaruan UX Brief
                   </label>
                   <input
                     id="spec-note-regen"
                     type="text"
                     value={specNote}
                     onChange={(e) => setSpecNote(e.target.value)}
-                    placeholder="Revisi palet warna, font, atau tambah inventaris layar..."
+                    placeholder="Tambah layar, revisi hierarki/state matrix, atau preferensi khusus..."
                     className="flex-1 min-h-[38px] px-3 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
                   />
                   <button
                     type="submit"
                     disabled={isSpecBusy}
-                    className="min-h-[38px] px-4 rounded-md text-xs font-semibold border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] disabled:opacity-60"
+                    className="min-h-[38px] px-4 rounded-md text-xs font-semibold shrink-0 whitespace-nowrap border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] disabled:opacity-60"
                   >
                     {isSpecBusy ? "Memperbarui..." : "Generate Ulang"}
                   </button>

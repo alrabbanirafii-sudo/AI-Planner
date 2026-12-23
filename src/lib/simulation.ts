@@ -1022,55 +1022,71 @@ export function simulateDesignSpec(params: {
   customInstruction?: string;
 }): DesignSpecGenerationOutput {
   const title = params.projectTitle || "Proyek Aplikasi";
-  const isDark = params.stylePreset === "dark";
-  const paletteBlock = isDark
-    ? `- Canvas: \`#111317\`\n- Surface: \`#181B21\`\n- Border: \`#2B303B\`\n- Text Primary: \`#F3F4F6\`\n- Text Muted: \`#9CA3AF\`\n- Accent Primary: \`#F97316\` (Hover \`#EA580C\`)`
-    : `- Canvas: \`#F7F6F2\`\n- Surface: \`#FFFFFF\`\n- Border: \`#DDD8CE\`\n- Text Primary: \`#18181B\`\n- Text Muted: \`#565660\`\n- Accent Primary: \`#C2410C\` (Hover \`#9A3412\`)`;
+  const moodMap: Record<DesignStylePreset, string> = {
+    auto: "Menyesuaikan karakter domain aplikasi secara natural dan praktis",
+    clean: "Bersih, lega, tenang, dan menonjolkan kejelasan informasi",
+    dark: "Gelap berlapis, fokus tinggi, dan nyaman untuk sesi kerja lama",
+    editorial: "Hangat, mengutamakan hierarki baca dan ritme konten yang rapi",
+  };
 
   const markdown = [
-    `# Design System & UI Spec: ${title}`,
+    `# UX & UI Brief: ${title}`,
     "",
     params.prdVersionNumber > 0
-      ? `> [Mode Template] Disusun mengacu PRD Versi ${params.prdVersionNumber}. Untuk spesifikasi mendalam berbasis AI sungguhan, gunakan API key di Settings.`
-      : "> [Mode Template] Spesifikasi desain awal.",
+      ? `> [Mode Template] Disusun mengacu PRD Versi ${params.prdVersionNumber}. Untuk UX Brief mendalam berbasis AI sungguhan, gunakan API key di Settings.`
+      : "> [Mode Template] UX & UI Brief awal.",
     "",
-    "## 1. Arah Visual & Anti-Slop Rules",
-    `- Fokus pada kejelasan hierarki aksi utama untuk kasus: ${params.idea.slice(0, 140)}`,
-    "- DILARANG memakai gradasi pelangi generik, shadow berlebihan, atau teks dummy Lorem Ipsum.",
-    "- Semua kontrol interaktif mobile wajib memiliki tinggi minimal 40-44px dan bebas horizontal overflow di 375px.",
+    "## 1. Karakter Produk, Audiens & Nuansa Visual (Non-Preskriptif)",
+    `- Konteks produk: ${params.idea.slice(0, 160)}`,
+    `- Arahan nuansa (${params.stylePreset}): ${moodMap[params.stylePreset]}.`,
+    "- Hindari tampilan dashboard generik yang padat kartu tanpa hierarki, gradasi pelangi generik, serta teks dummy Lorem Ipsum.",
+    params.customInstruction?.trim()
+      ? `- Preferensi eksplisit user: ${params.customInstruction.trim()}`
+      : "- Tidak ada warna/font yang dikunci oleh user. Seluruh keputusan visual diserahkan penuh ke coding agent.",
     "",
-    "## 2. Design Tokens",
-    paletteBlock,
-    "- Tipografi: `Plus Jakarta Sans` (UI & Heading) + `JetBrains Mono` (Angka/Kode/Nominal).",
-    "- Radius & Border: `rounded-lg` (8px) untuk kartu, `rounded-md` (6px) untuk tombol & input.",
-    "",
-    "## 3. Inventaris Layar & State Matrix",
-    "| Layar | Komponen Inti | Empty State | Error State |",
+    "## 2. Inventaris Layar & Hierarki Informasi",
+    "| Layar | Tujuan & Data Utama | Aksi Primer | Komponen Wajib |",
     "| :--- | :--- | :--- | :--- |",
-    "| Beranda (`/`) | Ringkasan hari ini, tombol aksi cepat, filter | Panduan singkat aksi pertama + CTA | Banner error inline dengan tombol Coba Lagi |",
-    "| Detail / Kelola | Daftar item/riwayat, form modal/panel, badge status | Ilustrasi teks ringkas + tombol reset filter | Pesan validasi spesifik per field |",
-    "| Pengaturan | Form preferensi target & notifikasi | Default bawaan aktif | Toast/banner merah kontras AA |",
+    "| Beranda (`/`) | Ringkasan kondisi terkini & pintasan utama di atas | Tambah data / aksi inti | Ringkasan angka kunci, daftar prioritas, filter cepat |",
+    "| Daftar & Detail | Kelola item/riwayat lengkap dan statusnya | Ubah status / edit detail | Tabel atau daftar responsif, pencarian, modal/form detail |",
+    "| Pengaturan | Preferensi akun, notifikasi, dan konfigurasi inti | Simpan perubahan | Form validasi per field, status tersimpan jelas |",
+    "",
+    "## 3. State Matrix & Micro-copy Bahasa Indonesia",
+    "| Layar | Empty State | Loading State | Error State |",
+    "| :--- | :--- | :--- | :--- |",
+    "| Beranda (`/`) | Panduan singkat langkah pertama + tombol mulai | Skeleton sesuai struktur konten | Banner error inline dengan tombol Coba Lagi |",
+    "| Daftar & Detail | Teks ringkas saat kosong + tombol reset filter | Baris skeleton tanpa layout shift | Pesan validasi spesifik Bahasa Indonesia per field |",
+    "| Pengaturan | Tampilkan nilai default aktif yang jelas | Indikator simpan pada tombol | Pesan gagal yang menjelaskan solusi singkat |",
+    "",
+    "## 4. Aturan Usability & Aksesibilitas",
+    "- Pendekatan mobile-first: semua tombol dan kontrol interaktif minimal tinggi 40-44px.",
+    "- Kontras teks dan latar wajib lulus WCAG AA, indikator fokus keyboard jelas, dan bebas horizontal overflow di layar 375px.",
+    "",
+    "## 5. Delegasi Sistem Visual ke Coding Agent",
+    "> Palet warna, tipografi, spacing, border-radius, elevasi/shadow, dan gaya komponen sengaja TIDAK ditentukan di dokumen ini.",
+    "> Sebelum menulis kode UI, rancang Design System orisinalmu sendiri menggunakan skill desain terbaik yang terpasang di workspace (misal `antislop`, `impeccable`, `ui-ux-pro-max`, atau sejenisnya) sesuai karakter produk di atas.",
+    "> Setelah Design System final selesai dibuat, kamu dapat menyimpannya kembali ke AI-Planner (via tombol Impor / Paste DESIGN.md atau MCP tool `save_design_spec`).",
   ].join("\n");
 
   const externalPrompt = [
-    `Buat desain antarmuka web modern untuk aplikasi "${title}" (${params.idea.slice(0, 180)}).`,
+    `Kamu akan merancang dan membangun UI untuk aplikasi "${title}" (${params.idea.slice(0, 180)}).`,
     "",
-    "Ikuti Design System berikut secara ketat (hindari AI slop / tampilan SaaS generik):",
-    paletteBlock,
-    "- Font: Plus Jakarta Sans.",
-    "- Gunakan Bahasa Indonesia natural dengan contoh data realistis.",
-    "- Sediakan loading, empty, dan error state yang rapi serta responsif di mobile 390px dan desktop 1280px.",
+    "Langkah 1 (Wajib): Rancang Design System visualmu sendiri (palet warna, tipografi, spacing, radius, dan gaya komponen) menggunakan skill desain terbaik yang kamu miliki (misal antislop, impeccable, ui-ux-pro-max) agar sesuai karakter produk dan bebas AI slop.",
+    `Nuansa referensi (${params.stylePreset}): ${moodMap[params.stylePreset]}.`,
     params.customInstruction?.trim()
-      ? `- Arahan tambahan: ${params.customInstruction.trim()}`
+      ? `Preferensi tambahan dari user: ${params.customInstruction.trim()}`
       : "",
     "",
-    "Jika menghasilkan HTML preview single-file, buat dalam 1 file HTML5 + Tailwind Play CDN + JavaScript interaktif tanpa window.alert() atau navigasi halaman eksternal.",
+    "Langkah 2: Bangun layar dengan berpegang pada UX Brief di DESIGN.md (inventaris layar, hierarki informasi, state matrix empty/loading/error/success, dan micro-copy Bahasa Indonesia yang natural).",
+    "Pastikan responsif di mobile 375px dan desktop 1280px, touch target minimal 40-44px, serta kontras WCAG AA.",
+    "",
+    "Catatan: Jika menghasilkan HTML preview single-file untuk ditempel kembali ke sandbox AI-Planner, buat dalam 1 file HTML5 + Tailwind Play CDN + JavaScript interaktif tanpa window.alert() atau navigasi halaman eksternal.",
   ]
     .filter(Boolean)
     .join("\n");
 
   return {
-    summary: `[Mode Template] DESIGN.md (${params.stylePreset}) & Prompt UI siap paste untuk AI eksternal`,
+    summary: `[Mode Template] UX & UI Brief (${params.stylePreset}) - visual didelegasikan ke agent`,
     markdown,
     externalPrompt,
   };

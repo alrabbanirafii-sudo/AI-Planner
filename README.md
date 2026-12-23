@@ -25,13 +25,13 @@ Workbench perencanaan produk berbahasa Indonesia untuk membantu alur **vibe codi
    - **Parallel Split PRD**, **Partial Patch Revisi PRD**, output HTML Desain non-JSON (`<<<META>>>` + `<<<HTML>>>`), **Two-Stage Task Benchmark** paralel, kontrol `thinkingConfig`, dan progres live **SSE**.
    - **Export Bundle ZIP** berisi `PRD.md`, `TASKS.md`, `ANTIGRAVITY_START_PROMPT.md`, folder `prompts/`, dan folder `designs/` sesuai versi aktif yang dipilih.
 
-5. **App Flow & Design Spec Anti-Slop (Fase 4A)**
+5. **App Flow & Agent-Driven UX Brief (Fase 4A + Fase 4D)**
    - **Tab `App Flow`:** Generate diagram **Mermaid** (`flowchart TD` + `erDiagram`) & tabel **Peta Rute**, ikut tema gelap/terang, serta banner sinkronisasi otomatis saat PRD naik versi.
-   - **Design Spec (`DESIGN.md`) & Import HTML Eksternal:** Susun spesifikasi desain anti-slop + prompt siap paste untuk AI Pro (Claude Pro / Stitch / v0), serta tempel hasil HTML eksternal kembali ke preview sandbox AI-Planner.
+   - **UX Brief (`DESIGN.md`) & Two-Way Import:** Menyusun UX & UI Brief (inventaris layar, hierarki informasi, state matrix, dan micro-copy Indonesia) tanpa mengunci palet warna/font slop agar visual 100% dirancang oleh coding agent + skill desainnya (`antislop`, `impeccable`, `ui-ux-pro-max`, dll.), lengkap dengan fitur **Impor / Paste `DESIGN.md` Final** dan **Import HTML Eksternal**.
    - **Smart Bundle ZIP:** Otomatis menyertakan `AGENTS.md`, `FLOW.md`, `DESIGN.md`, `PRD.md`, `TASKS.md`, `prompts/`, dan `designs/`.
 
-6. **Local MCP Server `ai-planner-mcp` (Fase 4B)**
-   - Jalankan `npm run mcp` (atau daftarkan di `mcp_config.json` dari halaman `/settings`) agar coding agent bisa memanggil `list_projects`, `get_project_context`, `get_next_task`, `update_task_status`, `get_design_screen`, dan `export_workspace_files` langsung tanpa copy-paste manual.
+6. **Local MCP Server `ai-planner-mcp` (Fase 4B + Fase 4D)**
+   - Jalankan `npm run mcp` (atau daftarkan di `mcp_config.json` dari halaman `/settings`) agar coding agent bisa memanggil `list_projects`, `get_project_context`, `get_next_task`, `update_task_status`, `get_design_screen`, `export_workspace_files`, dan **`save_design_spec`** (menyimpan balik `DESIGN.md` final buatan agent) langsung tanpa copy-paste manual.
 
 ## Tech Stack
 

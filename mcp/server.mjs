@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -122,7 +123,7 @@ function buildTaskContextHints(task, latestFlow, latestDesignSpec, screens) {
     task.phase_number === 3 ||
     /ui|tampilan|halaman|komponen|layar|dashboard|form/i.test(task.title);
   if (isUiTask && latestDesignSpec) {
-    hints.push("Ikuti token warna, tipografi, dan state matrix di DESIGN.md.");
+    hints.push("Baca DESIGN.md (inventaris layar, state matrix, dan delegasi/aturan visual agent).");
   }
   if (isUiTask && screens.length > 0) {
     const refs = screens.map((s) => {
@@ -168,7 +169,7 @@ function buildAgentsMdContent({ project, latestPrd, latestFlow, latestDesignSpec
   }
   if (latestDesignSpec) {
     contextFiles.push(
-      `- \`DESIGN.md\` — Design System tokens, aturan anti-AI-slop, inventaris layar, dan state matrix (v${latestDesignSpec.version_number}).`
+      `- \`DESIGN.md\` — UX & UI Brief (karakter produk, inventaris layar, state matrix, dan delegasi visual) atau Design System final buatan agent (v${latestDesignSpec.version_number}).`
     );
   }
   if (screens.length > 0) {
@@ -196,7 +197,7 @@ function buildAgentsMdContent({ project, latestPrd, latestFlow, latestDesignSpec
     "",
     "## Aturan Eksekusi Wajib",
     "1. **Ikuti Satu Sumber Kebenaran Persistensi:** Patuhi arsitektur penyimpanan yang tertulis di `PRD.md` & `FLOW.md`.",
-    "2. **Patuhi Design Spec & Anti-Slop:** Untuk seluruh task UI, ikuti token di `DESIGN.md` serta referensi `designs/*.html` (hapus Tailwind Play CDN & `window.alert()` saat konversi ke kode produksi).",
+    "2. **Rancang Visual via Skill Agent & Patuhi UX Brief (`DESIGN.md`):** Baca `DESIGN.md` untuk inventaris layar, hierarki informasi, micro-copy, dan state matrix. Jika `DESIGN.md` masih berupa UX Brief (belum mengunci token visual), rancang Design System orisinalmu sendiri (palet warna, tipografi, spacing, radius) menggunakan skill desain yang terpasang di workspace (misal `antislop`, `impeccable`, `ui-ux-pro-max`) sebelum menulis komponen UI; jika user sudah menyimpan Design System final di `DESIGN.md`, patuhi token tersebut. Untuk referensi `designs/*.html`, hapus Tailwind Play CDN & `window.alert()` saat konversi ke kode produksi.",
     "3. **Kerjakan Task Secara Atomik:** Fokus pada 1 kode task per sesi, penuhi semua Acceptance Criteria, dan tangani empty/loading/error state.",
     "4. **Verifikasi Sebelum Selesai:** Selalu jalankan build/typecheck/lint setelah perubahan.",
     "",
@@ -283,7 +284,7 @@ function buildKickoffMarkdownContent({
   }
   if (latestDesignSpec) {
     extraSteps.push(
-      "   - Baca `DESIGN.md` untuk token warna, komponen wajib, dan state matrix UI."
+      "   - Baca `DESIGN.md` untuk memahami UX Brief (inventaris layar, hierarki informasi, state matrix) dan cek apakah visual tokens didelegasikan ke skill desainmu atau sudah dikunci oleh user."
     );
   }
   if (screens.length > 0) {
@@ -878,6 +879,95 @@ server.registerTool(
         targetDir: resolvedDir,
         fileCount: writtenFiles.length,
         files: writtenFiles,
+      });
+    } finally {
+      db.close();
+    }
+  }
+);
+
+server.registerTool(
+  "save_design_spec",
+  {
+    description:
+      "Menyimpan balik dokumen DESIGN.md final buatan coding agent (misal hasil skill antislop/impeccable/ui-ux-pro-max) sebagai versi baru di database AI-Planner agar tersimpan di riwayat proyek dan ikut terbawa saat ekspor Blueprint.",
+    inputSchema: {
+      project: z.string().describe("ID proyek (UUID) atau sebagian judul proyek"),
+      markdown: z
+        .string()
+        .min(40)
+        .max(100000)
+        .describe("Isi lengkap dokumen DESIGN.md final dalam format Markdown"),
+      summary: z
+        .string()
+        .max(300)
+        .optional()
+        .describe("Ringkasan singkat 1 kalimat Design System ini"),
+      stylePreset: z
+        .enum(["auto", "clean", "dark", "editorial"])
+        .optional()
+        .describe("Preset gaya (opsional, default auto)"),
+      externalPrompt: z
+        .string()
+        .max(20000)
+        .optional()
+        .describe("Prompt referensi opsional"),
+    },
+  },
+  async ({ project, markdown, summary, stylePreset, externalPrompt }) => {
+    const cleanMarkdown = markdown.trim();
+    if (cleanMarkdown.length < 40) {
+      return errorResult("Isi markdown DESIGN.md minimal 40 karakter.");
+    }
+
+    const db = openDatabase();
+    try {
+      const proj = resolveProject(db, project);
+      if (!proj) {
+        return errorResult(`Proyek "${project}" tidak ditemukan.`);
+      }
+
+      const latestPrd = getLatestPrd(db, proj.id);
+      const latestSpec = getLatestDesignSpec(db, proj.id);
+      const prdVersionNumber = latestPrd?.version_number || 0;
+      const versionNumber = latestSpec ? latestSpec.version_number + 1 : 1;
+      const resolvedPreset = stylePreset || "auto";
+      const resolvedSummary =
+        summary?.trim() ||
+        `DESIGN.md final disimpan oleh coding agent (v${versionNumber})`;
+      const resolvedPrompt =
+        externalPrompt?.trim() ||
+        `Gunakan Design System final di DESIGN.md (v${versionNumber}) untuk membangun UI proyek "${proj.title}".`;
+      const now = Date.now();
+
+      db.prepare(
+        `INSERT INTO design_specs (
+          id, project_id, prd_version_number, version_number, style_preset, summary, markdown, external_prompt, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        crypto.randomUUID(),
+        proj.id,
+        prdVersionNumber,
+        versionNumber,
+        resolvedPreset,
+        resolvedSummary,
+        cleanMarkdown,
+        resolvedPrompt,
+        now
+      );
+
+      db.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").run(
+        now,
+        proj.id
+      );
+
+      return textResult({
+        saved: true,
+        projectId: proj.id,
+        projectTitle: proj.title,
+        versionNumber,
+        prdVersionNumber,
+        summary: resolvedSummary,
       });
     } finally {
       db.close();
