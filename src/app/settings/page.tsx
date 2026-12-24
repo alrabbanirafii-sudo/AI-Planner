@@ -354,6 +354,18 @@ function SettingsForm({
               ))}
             </div>
           )}
+          {provider === "antigravity_cli" &&
+            model.trim().toLowerCase() === "auto" && (
+              <p className="text-[11px] text-[var(--text-secondary)] pt-1">
+                Mode Auto aktif: Q&A/tes ringan -&gt; Gemini Hydrogen, UX Brief/Task -&gt; Gemini Neon Medium, arsitektur PRD/Flow kompleks -&gt; Gemini Neon High.
+              </p>
+            )}
+          {provider === "antigravity_cli" &&
+            model.trim().toLowerCase().startsWith("gemini-pro-orchestrator") && (
+              <p className="text-[11px] text-[var(--text-secondary)] pt-1">
+                Mode Orchestrator bawaan Antigravity aktif (planner frontier + executor cepat langsung dari agy).
+              </p>
+            )}
         </div>
 
         {activePreset.requiresApiKey && (

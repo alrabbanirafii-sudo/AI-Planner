@@ -66,6 +66,12 @@ function resolveAgyBinary(): ResolvedBinary | null {
     }
 
     const candidates = [
+      path.join(
+        /*turbopackIgnore: true*/ process.env.LOCALAPPDATA || "",
+        "agy",
+        "bin",
+        "agy.exe"
+      ),
       path.join(/*turbopackIgnore: true*/ os.homedir(), ".local", "bin", "agy.exe"),
       path.join(
         /*turbopackIgnore: true*/ process.env.LOCALAPPDATA || "",
@@ -187,6 +193,53 @@ export function parseAgyStreamOutput(stdout: string): {
       continue;
     }
 
+    // agy 1.6.x nested NDJSON stream-json events
+    if (
+      parsed.event === "step_update" &&
+      parsed.step_update &&
+      typeof parsed.step_update === "object" &&
+      !Array.isArray(parsed.step_update)
+    ) {
+      const stepUpdate = parsed.step_update as Record<string, unknown>;
+      if (typeof stepUpdate.text_delta === "string") {
+        streamedParts.push(stepUpdate.text_delta);
+      }
+      continue;
+    }
+
+    if (
+      parsed.event === "result" &&
+      parsed.result &&
+      typeof parsed.result === "object" &&
+      !Array.isArray(parsed.result)
+    ) {
+      const resObj = parsed.result as Record<string, unknown>;
+      if (typeof resObj.response === "string" && resObj.response.trim()) {
+        finalResponse = resObj.response;
+      } else if (
+        resObj.structured_output !== undefined &&
+        resObj.structured_output !== null
+      ) {
+        finalResponse =
+          typeof resObj.structured_output === "string"
+            ? resObj.structured_output
+            : JSON.stringify(resObj.structured_output);
+      }
+      if (
+        resObj.status === "ERROR" ||
+        (typeof resObj.error === "string" && resObj.error.trim())
+      ) {
+        errorMessage =
+          (typeof resObj.error === "string" && resObj.error) ||
+          "Antigravity CLI mengembalikan error.";
+      }
+      continue;
+    }
+
+    if (parsed.event === "init") {
+      continue;
+    }
+
     if (typeof parsed.response === "string" && parsed.response.trim()) {
       finalResponse = parsed.response;
     } else if (parsed.structured_output !== undefined && parsed.structured_output !== null) {
@@ -290,11 +343,62 @@ function mapAgyFailure(
   );
 }
 
+export function resolveAgyAutoModel(params: {
+  thinkingLevel?: string;
+  systemPrompt: string;
+  userPrompt: string;
+  maxTokens?: number;
+}): string {
+  const combined = `${params.systemPrompt}\n${params.userPrompt}`;
+  const totalLen = combined.length;
+
+  // Rule 1: Tiny / test connection ping
+  if (
+    totalLen < 700 &&
+    (params.thinkingLevel === "low" || params.thinkingLevel === "minimal")
+  ) {
+    return "gemini-4-hydrogen-low";
+  }
+
+  // Rule 2: Heavy architecture / complex domain projects
+  const isArchitecturePrompt =
+    /\b(prd|product requirements|app flow|flowchart td|erdiagram|database schema|arsitektur|skema database)\b/i.test(
+      combined
+    );
+  const hasComplexDomain =
+    /\b(multi-tenant|saas|erp|payment|pembayaran|realtime|microservice|rbac|role|auth|inventory|stok|pos|kasir|booking|integrasi|prisma|postgres|supabase|sqlite|analytics)\b/i.test(
+      combined
+    );
+
+  if (
+    params.thinkingLevel === "high" ||
+    (isArchitecturePrompt && (totalLen > 2400 || hasComplexDomain))
+  ) {
+    return "gemini-4-neon-high";
+  }
+
+  // Rule 3: Medium planning (standard PRD, UX Brief DESIGN.md, Tasks, HTML Design)
+  if (
+    params.thinkingLevel === "medium" ||
+    (params.maxTokens ?? 0) >= 8192 ||
+    isArchitecturePrompt ||
+    /\b(design\.md|ux\s*&\s*ui\s*brief|task benchmark)\b/i.test(combined) ||
+    /<<<html|<<<prompt:/i.test(combined)
+  ) {
+    return "gemini-4-neon-medium";
+  }
+
+  // Rule 4: Light Q&A / clarifying / chat
+  return "gemini-4-hydrogen-medium";
+}
+
 export async function callAntigravityCli(params: {
   model: string;
   systemPrompt: string;
   userPrompt: string;
   jsonMode?: boolean;
+  thinkingLevel?: string;
+  maxTokens?: number;
   timeoutMs?: number;
   onChunk?: (accumulatedText: string, charCount: number) => void;
   signal?: AbortSignal;
@@ -314,7 +418,15 @@ export async function callAntigravityCli(params: {
     );
   }
 
-  const safeModel = validateAgyModelName(params.model);
+  const effectiveModel =
+    params.model.trim().toLowerCase() === "auto"
+      ? resolveAgyAutoModel({
+          thinkingLevel: params.thinkingLevel,
+          systemPrompt: params.systemPrompt,
+          userPrompt: params.userPrompt,
+          maxTokens: params.maxTokens,
+        })
+      : validateAgyModelName(params.model);
   const sandboxDir = path.join(/*turbopackIgnore: true*/ os.tmpdir(), "ai-planner-agy-sandbox");
   fs.mkdirSync(/*turbopackIgnore: true*/ sandboxDir, { recursive: true });
 
@@ -335,7 +447,17 @@ export async function callAntigravityCli(params: {
     params.userPrompt.trim(),
   ].join("\n");
 
-  const agyArgs = ["--model", safeModel, "-p", "--output-format", "stream-json"];
+  const agyArgs = [
+    "--model",
+    effectiveModel,
+    "--disable-slash-commands",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+  ];
+  const stdinPayload =
+    JSON.stringify({ event: "user", message: { content: combinedPrompt } }) + "\n";
   const timeoutMs = params.timeoutMs ?? 180_000;
 
   return new Promise((resolve, reject) => {
@@ -417,7 +539,7 @@ export async function callAntigravityCli(params: {
     });
 
     child.on("error", (err) => {
-      fail(mapAgyFailure(err.message, safeModel));
+      fail(mapAgyFailure(err.message, effectiveModel));
     });
 
     child.on("close", (code) => {
@@ -428,7 +550,7 @@ export async function callAntigravityCli(params: {
       const parsed = parseAgyStreamOutput(stdoutBuf);
       if ((code !== null && code !== 0) || parsed.errorMessage) {
         const detail = [parsed.errorMessage, stderrBuf].filter(Boolean).join(" ").trim();
-        reject(mapAgyFailure(detail, safeModel));
+        reject(mapAgyFailure(detail, effectiveModel));
         return;
       }
 
@@ -446,7 +568,7 @@ export async function callAntigravityCli(params: {
     child.stdin.on("error", () => {
       // Ignore EPIPE if process exits early before consuming stdin
     });
-    child.stdin.write(combinedPrompt, "utf8");
+    child.stdin.write(stdinPayload, "utf8");
     child.stdin.end();
   });
 }

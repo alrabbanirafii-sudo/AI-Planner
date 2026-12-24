@@ -546,6 +546,8 @@ async function callLlmRaw(options: LlmCallOptions): Promise<LlmRawResult> {
         systemPrompt: options.systemPrompt,
         userPrompt: options.userPrompt,
         jsonMode: options.jsonMode,
+        thinkingLevel: options.thinkingLevel,
+        maxTokens: options.maxTokens,
         onChunk: options.onChunk,
         signal: options.signal,
       });
