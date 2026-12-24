@@ -670,6 +670,7 @@ function McpIntegrationCard({
 }: {
   mcpInfo: { serverPath: string; dbPath: string } | null;
 }) {
+  const [showConfig, setShowConfig] = useState(false);
   const serverPath = mcpInfo?.serverPath || "mcp/server.mjs";
   const dbPath = mcpInfo?.dbPath || "data/ai-planner.db";
 
@@ -697,71 +698,63 @@ function McpIntegrationCard({
       aria-labelledby="mcp-section-title"
       className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4"
     >
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-        <div className="space-y-1 min-w-0 flex-1">
-          <h2
-            id="mcp-section-title"
-            className="text-sm font-semibold text-[var(--text-primary)]"
-          >
-            Integrasi Antigravity MCP (Lokal, Tanpa Copy-Paste)
-          </h2>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Hubungkan Antigravity / Claude Code / Cursor langsung ke database SQLite AI-Planner agar coding agent bisa membaca PRD, FLOW.md, DESIGN.md, desain HTML, dan menandai task selesai otomatis.
-          </p>
-        </div>
+      <div className="space-y-1">
+        <h2
+          id="mcp-section-title"
+          className="text-sm font-semibold text-[var(--text-primary)]"
+        >
+          Antigravity MCP
+        </h2>
+        <p className="text-xs text-[var(--text-secondary)]">
+          Hubungkan AI-Planner ke Antigravity, Cursor, atau Claude Code agar agent bisa baca PRD dan update task otomatis tanpa copy-paste.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2.5">
         <CopyButton
           text={mcpConfigJson}
-          label="Salin mcp_config.json"
-          variant="primary"
-          className="shrink-0 whitespace-nowrap self-start"
+          label="Salin Config MCP"
+          className="whitespace-nowrap"
         />
-      </div>
-
-      <div className="space-y-1.5">
-        <span className="text-[11px] font-medium text-[var(--text-muted)]">
-          Tambahkan blok ini ke konfigurasi MCP client kamu (
-          <code className="font-mono text-[var(--text-secondary)]">
-            mcp_config.json
-          </code>
-          ):
-        </span>
-        <pre className="p-3 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-secondary)] overflow-x-auto">
-          {mcpConfigJson}
-        </pre>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-        {[
-          ["list_projects", "Lihat semua proyek & progres task"],
-          ["get_project_context", "Baca PRD, FLOW.md, DESIGN.md & daftar layar"],
-          ["get_next_task", "Ambil task berikutnya + prompt, branch & acuan file"],
-          ["update_task_status", "Tandai todo / in_progress / done / failed"],
-          ["get_design_screen", "Ambil HTML prototipe layar tertentu"],
-          ["export_workspace_files", "Tulis AGENTS/PRD/FLOW/DESIGN/TASKS langsung ke folder"],
-          ["save_design_spec", "Simpan balik DESIGN.md final buatan agent"],
-        ].map(([toolName, desc]) => (
-          <div
-            key={toolName}
-            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2"
-          >
-            <code className="font-mono text-[var(--accent-text)] font-semibold">
-              {toolName}
-            </code>
-            <p className="text-[11px] text-[var(--text-muted)] mt-0.5">{desc}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <p className="text-xs text-[var(--text-secondary)] font-mono min-w-0">
-          {samplePrompt}
-        </p>
         <CopyButton
           text={samplePrompt}
           label="Salin Contoh Prompt"
-          className="shrink-0 whitespace-nowrap"
+          className="whitespace-nowrap"
         />
+        <button
+          type="button"
+          onClick={() => setShowConfig((v) => !v)}
+          aria-expanded={showConfig}
+          className="min-h-[38px] px-3 rounded-md text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] whitespace-nowrap"
+        >
+          {showConfig ? "Sembunyikan config JSON" : "Lihat config JSON"}
+        </button>
       </div>
+
+      {showConfig && (
+        <div className="space-y-3 pt-2 border-t border-[var(--border-subtle)]">
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">
+              Tempel konfigurasi ini ke file{" "}
+              <code className="font-mono text-[var(--text-secondary)]">
+                mcp_config.json
+              </code>{" "}
+              pada coding agent kamu:
+            </span>
+            <pre className="p-3 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-secondary)] overflow-x-auto">
+              {mcpConfigJson}
+            </pre>
+          </div>
+          <div className="space-y-1">
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">
+              Contoh prompt untuk agent:
+            </span>
+            <p className="p-3 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-secondary)]">
+              {samplePrompt}
+            </p>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
@@ -876,15 +869,15 @@ function GithubIntegrationCard({
             id="github-section-title"
             className="text-sm font-semibold text-[var(--text-primary)]"
           >
-            Integrasi GitHub (Kickoff 1 Klik)
+            GitHub
           </h2>
           <p className="text-xs text-[var(--text-secondary)]">
-            Simpan Personal Access Token secara terenkripsi di SQLite lokal agar kamu bisa membuat repo GitHub, folder proyek lokal, dan push awal (main & dev) dalam 1 klik langsung dari halaman proyek.
+            Buat repo GitHub dan push paket proyek langsung dalam 1 klik.
           </p>
         </div>
         {settings?.hasGithubToken && (
           <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[var(--success-soft)] text-[var(--success)] border border-[var(--success)]/30 shrink-0 whitespace-nowrap">
-            Token aktif ({settings.maskedGithubToken})
+            Aktif ({settings.maskedGithubToken})
           </span>
         )}
       </div>
@@ -895,7 +888,7 @@ function GithubIntegrationCard({
             htmlFor="settings-github-token"
             className="block text-xs font-semibold text-[var(--text-secondary)]"
           >
-            GitHub Personal Access Token (opsional)
+            Personal Access Token
           </label>
           <input
             id="settings-github-token"
@@ -907,7 +900,7 @@ function GithubIntegrationCard({
             className="w-full min-h-[42px] px-3 rounded-md text-xs font-mono bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[var(--border-strong)] text-[var(--text-primary)]"
           />
           <p className="text-[11px] text-[var(--text-muted)]">
-            Gunakan Classic PAT dengan scope <code>repo</code> (paling mudah), atau Fine-Grained PAT dengan akses <strong>Contents</strong> & <strong>Administration</strong> (Read & write). Token tidak pernah dikirim ke client, MCP, atau ZIP export.
+            Gunakan Personal Access Token dengan akses <code>repo</code> (disimpan terenkripsi secara lokal).
           </p>
         </div>
 
@@ -925,7 +918,7 @@ function GithubIntegrationCard({
             onClick={() => void handleTestGithub()}
             className="min-h-[40px] px-4 rounded-md text-xs font-semibold border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] disabled:opacity-60 whitespace-nowrap"
           >
-            {testing ? "Menguji..." : "Tes Koneksi GitHub"}
+            {testing ? "Menguji..." : "Tes Koneksi"}
           </button>
           {settings?.hasGithubToken && (
             <button
@@ -934,7 +927,7 @@ function GithubIntegrationCard({
               onClick={(e) => void handleSaveToken(e, true)}
               className="min-h-[40px] px-3.5 rounded-md text-xs font-medium border border-[var(--danger)]/50 text-[var(--danger)] hover:bg-[var(--danger-soft)] whitespace-nowrap"
             >
-              Hapus Token
+              Hapus
             </button>
           )}
         </div>

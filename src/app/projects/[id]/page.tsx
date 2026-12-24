@@ -19,7 +19,6 @@ import {
 } from "@/components/ContextBundleBar";
 import { DesignCanvasPane } from "@/components/DesignCanvasPane";
 import { FlowDiagramPane } from "@/components/FlowDiagramPane";
-import { ChevronDownIcon } from "@/components/Icons";
 import { PrdDocumentPane } from "@/components/PrdDocumentPane";
 import { ProgressBanner } from "@/components/ProgressBanner";
 import { ProjectGitPanel } from "@/components/ProjectGitPanel";
@@ -111,39 +110,7 @@ function ProjectWorkspaceContent({
 
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
-  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
-  const headerMenuRef = useRef<HTMLDivElement | null>(null);
-  const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
-
-  useEffect(() => {
-    if (!headerMenuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (
-        headerMenuRef.current &&
-        !headerMenuRef.current.contains(e.target as Node)
-      ) {
-        setHeaderMenuOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setHeaderMenuOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [headerMenuOpen]);
   const [gitPanelOpen, setGitPanelOpen] = useState(false);
-  const [tplTitleDraft, setTplTitleDraft] = useState("");
-  const [tplSummaryDraft, setTplSummaryDraft] = useState("");
-  const [savingTemplate, setSavingTemplate] = useState(false);
-  const [savedTemplateSlug, setSavedTemplateSlug] = useState<string | null>(
-    null
-  );
 
   const fetchBundle = useCallback(async () => {
     setLoading(true);
@@ -1004,45 +971,6 @@ function ProjectWorkspaceContent({
     }
   };
 
-  const handleSaveAsTemplate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingTemplate(true);
-    setActionError(null);
-    try {
-      const res = await fetch(`/api/projects/${projectId}/save-template`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: tplTitleDraft.trim() || undefined,
-          summary: tplSummaryDraft.trim() || undefined,
-        }),
-      });
-      const data = (await res.json()) as {
-        template?: { slug: string };
-        error?: string;
-      };
-      if (!res.ok || !data.template) {
-        setActionError(data.error || "Gagal menyimpan template.");
-        return;
-      }
-      setSavedTemplateSlug(data.template.slug);
-      setSaveTemplateOpen(false);
-    } catch {
-      setActionError("Koneksi gagal saat menyimpan template.");
-    } finally {
-      setSavingTemplate(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!saveTemplateOpen) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setSaveTemplateOpen(false);
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [saveTemplateOpen]);
-
   if (loading) {
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-4">
@@ -1167,55 +1095,13 @@ function ProjectWorkspaceContent({
               <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] truncate">
                 {project.title}
               </h1>
-              <div ref={headerMenuRef} className="relative">
-                <button
-                  type="button"
-                  onClick={() => setHeaderMenuOpen((v) => !v)}
-                  aria-expanded={headerMenuOpen}
-                  aria-haspopup="menu"
-                  aria-label="Opsi proyek"
-                  className="inline-flex items-center gap-1 min-h-[40px] sm:min-h-[32px] px-2.5 rounded text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] whitespace-nowrap"
-                >
-                  <span>Opsi</span>
-                  <ChevronDownIcon className="w-3.5 h-3.5" />
-                </button>
-
-                {headerMenuOpen && (
-                  <div
-                    role="menu"
-                    aria-label="Menu opsi proyek"
-                    className="absolute left-0 mt-1.5 w-52 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl p-1.5 z-30"
-                  >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setHeaderMenuOpen(false);
-                        setEditingTitle(true);
-                      }}
-                      className="w-full text-left flex items-center px-3 min-h-[40px] rounded-md text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
-                    >
-                      Ubah nama proyek
-                    </button>
-                    {(hasPrd || tasks.length > 0) && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setHeaderMenuOpen(false);
-                          setTplTitleDraft(project.title);
-                          setTplSummaryDraft(project.idea.slice(0, 140));
-                          setSavedTemplateSlug(null);
-                          setSaveTemplateOpen((v) => !v);
-                        }}
-                        className="w-full text-left flex items-center px-3 min-h-[40px] rounded-md text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
-                      >
-                        Simpan sebagai Blueprint
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
+              <button
+                type="button"
+                onClick={() => setEditingTitle(true)}
+                className="min-h-[40px] sm:min-h-[32px] px-2.5 sm:px-2 rounded text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] whitespace-nowrap"
+              >
+                Ubah nama
+              </button>
               <button
                 type="button"
                 onClick={() => setGitPanelOpen((v) => !v)}
@@ -1359,86 +1245,6 @@ function ProjectWorkspaceContent({
           }
           onClose={() => setGitPanelOpen(false)}
         />
-      )}
-
-      {/* Save as Custom Template Inline Panel */}
-      {saveTemplateOpen && (
-        <form
-          onSubmit={(e) => void handleSaveAsTemplate(e)}
-          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-              Simpan Proyek ke Template Saya
-            </h2>
-            <button
-              type="button"
-              onClick={() => setSaveTemplateOpen(false)}
-              className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] min-h-[32px] px-2"
-            >
-              Tutup
-            </button>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label
-                htmlFor="save-tpl-title"
-                className="block text-xs font-medium text-[var(--text-secondary)] mb-1"
-              >
-                Nama Template
-              </label>
-              <input
-                id="save-tpl-title"
-                type="text"
-                value={tplTitleDraft}
-                onChange={(e) => setTplTitleDraft(e.target.value)}
-                required
-                className="w-full min-h-[38px] px-3 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="save-tpl-summary"
-                className="block text-xs font-medium text-[var(--text-secondary)] mb-1"
-              >
-                Ringkasan Singkat
-              </label>
-              <input
-                id="save-tpl-summary"
-                type="text"
-                value={tplSummaryDraft}
-                onChange={(e) => setTplSummaryDraft(e.target.value)}
-                className="w-full min-h-[38px] px-3 rounded-md text-xs bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
-              />
-            </div>
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              type="submit"
-              disabled={savingTemplate}
-              className="min-h-[38px] px-4 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60"
-            >
-              {savingTemplate ? "Menyimpan..." : "Simpan ke Template Saya"}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {savedTemplateSlug && (
-        <div
-          role="status"
-          className="rounded-lg border border-[var(--success)]/40 bg-[var(--success-soft)] px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2"
-        >
-          <span className="text-[var(--success)] font-medium">
-            Proyek berhasil disimpan ke Template Saya.
-          </span>
-          <AppLink
-            href={`/templates/${savedTemplateSlug}`}
-            className="font-semibold text-[var(--text-primary)] underline"
-          >
-            Lihat Template
-          </AppLink>
-        </div>
       )}
 
       {/* One-Click Context Bundle Bar */}

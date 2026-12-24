@@ -361,6 +361,9 @@ export default function HomePage() {
 
         {/* Compact Quick Examples */}
         <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-[var(--text-muted)] mr-0.5">
+            Contoh ide:
+          </span>
           {EXAMPLE_IDEAS.map((item) => (
             <button
               key={item.label}
