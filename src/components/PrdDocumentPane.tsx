@@ -267,13 +267,18 @@ export function PrdDocumentPane({
           className="px-4 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 flex flex-wrap gap-x-3 gap-y-1"
         >
           {activePrd.sections.map((sec, idx) => (
-            <a
+            <button
               key={sec.id}
-              href={`#prd-sec-${sec.slug}`}
-              className="inline-flex items-center min-h-[40px] sm:min-h-0 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-colors"
+              type="button"
+              onClick={() =>
+                document
+                  .getElementById(`prd-sec-${sec.slug}`)
+                  ?.scrollIntoView({ behavior: "smooth" })
+              }
+              className="inline-flex items-center min-h-[40px] sm:min-h-0 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-colors cursor-pointer"
             >
               {idx + 1}. {sec.title}
-            </a>
+            </button>
           ))}
         </nav>
       )}
