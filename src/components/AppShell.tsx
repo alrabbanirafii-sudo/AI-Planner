@@ -340,43 +340,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <PlusIcon className="w-4 h-4 shrink-0" />
           <span>Rencana Baru</span>
         </AppLink>
-
-        <nav aria-label="Menu utama" className="grid grid-cols-3 gap-1.5 pt-1">
-          <AppLink
-            href="/templates"
-            onClick={closeMobileIfOpen}
-            className={`min-h-[40px] px-2 rounded-md text-xs font-medium flex items-center justify-center border transition-colors ${
-              pathname === "/templates" || pathname.startsWith("/templates/")
-                ? "border-[var(--accent-text)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
-                : "border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            Blueprints
-          </AppLink>
-          <AppLink
-            href="/models"
-            onClick={closeMobileIfOpen}
-            className={`min-h-[40px] px-2 rounded-md text-xs font-medium flex items-center justify-center border transition-colors ${
-              pathname === "/models"
-                ? "border-[var(--accent-text)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
-                : "border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            Model
-          </AppLink>
-          <AppLink
-            href="/settings"
-            onClick={closeMobileIfOpen}
-            className={`min-h-[40px] px-2 rounded-md text-xs font-medium flex items-center justify-center gap-1 border transition-colors ${
-              pathname === "/settings"
-                ? "border-[var(--accent-text)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
-                : "border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            <SlidersIcon className="w-3.5 h-3.5 shrink-0" />
-            <span>Settings</span>
-          </AppLink>
-        </nav>
       </div>
 
       <div className="px-3 pt-3 pb-2">
@@ -486,7 +449,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
       </div>
 
-      <div className="p-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+      <div className="p-3 space-y-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        <AppLink
+          href="/settings"
+          onClick={closeMobileIfOpen}
+          className={`flex items-center gap-2 w-full min-h-[38px] px-3 rounded-md text-xs font-medium border transition-colors ${
+            pathname === "/settings"
+              ? "border-[var(--accent-text)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
+              : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-primary)]"
+          }`}
+        >
+          <SlidersIcon className="w-3.5 h-3.5 shrink-0" />
+          <span>Settings</span>
+        </AppLink>
+
         <fieldset className="flex items-center justify-between gap-2">
           <legend className="sr-only">Pilih tema tampilan</legend>
           <span className="text-xs font-medium text-[var(--text-secondary)]">
