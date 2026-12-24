@@ -239,7 +239,7 @@ export function PrdDocumentPane({
             type="button"
             disabled={isGeneratingTasks}
             onClick={onGenerateTasks}
-            className="min-h-[40px] px-3.5 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60"
+            className="min-h-[40px] px-3.5 rounded-md text-xs font-semibold border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] disabled:opacity-60"
           >
             {isGeneratingTasks
               ? "Memecah Task..."

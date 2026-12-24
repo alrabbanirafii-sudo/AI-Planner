@@ -455,48 +455,39 @@ export function DesignCanvasPane({
 
   return (
     <div className="space-y-4">
-      {/* Top Design Mode Switcher */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label="Mode Desain UI"
-          className="flex flex-wrap sm:flex-nowrap max-w-full w-fit sm:shrink-0 p-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] self-start"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={designSubMode === "spec"}
-            onClick={() => setDesignSubMode("spec")}
-            className={`min-h-[40px] sm:min-h-[38px] px-3 sm:px-3.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
-              designSubMode === "spec"
-                ? "bg-[var(--accent)] text-[var(--accent-fg)]"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            <span className="sm:hidden">UX Brief ({designSpecs.length})</span>
-            <span className="hidden sm:inline">UX Brief & DESIGN.md ({designSpecs.length})</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={designSubMode === "wireframe"}
-            onClick={() => setDesignSubMode("wireframe")}
-            className={`min-h-[40px] sm:min-h-[38px] px-3 sm:px-3.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
-              designSubMode === "wireframe"
-                ? "bg-[var(--accent)] text-[var(--accent-fg)]"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            <span className="sm:hidden">Wireframe HTML ({designs.length})</span>
-            <span className="hidden sm:inline">Quick Wireframe & Preview HTML ({designs.length})</span>
-          </button>
+      {/* Top Design Mode Header (UX Brief primary, Wireframe HTML secondary) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3">
+        <div className="space-y-0.5 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-bold text-[var(--text-primary)]">
+              {designSubMode === "spec"
+                ? "UX Brief & DESIGN.md"
+                : "Quick Wireframe & Preview HTML"}
+            </h2>
+            {designSubMode === "spec" && designSpecs.length > 0 && (
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
+                {designSpecs.length} versi
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-[var(--text-muted)]">
+            {designSubMode === "spec"
+              ? "Fokus utama: UX Brief yang diserahkan penuh ke skill desain coding agent-mu (anti-slop)."
+              : "Mode opsional untuk uji klik cepat di sandbox atau tempel HTML eksternal hasil AI Pro."}
+          </p>
         </div>
 
-        <p className="text-xs text-[var(--text-muted)]">
+        <button
+          type="button"
+          onClick={() =>
+            setDesignSubMode((prev) => (prev === "spec" ? "wireframe" : "spec"))
+          }
+          className="self-start sm:self-center shrink-0 min-h-[40px] sm:min-h-[36px] px-3.5 rounded-md text-xs font-semibold border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] whitespace-nowrap transition-colors"
+        >
           {designSubMode === "spec"
-            ? "Susun UX Brief (visual diserahkan penuh ke skill desain agent-mu) atau impor DESIGN.md final buatan agent."
-            : "Uji alur klik cepat di sandbox atau tempel HTML eksternal hasil AI Pro."}
-        </p>
+            ? `Mode Wireframe HTML (${designs.length})`
+            : "Kembali ke UX Brief (DESIGN.md)"}
+        </button>
       </div>
 
       {/* MODE 1: DESIGN SPEC (DESIGN.md + EXTERNAL PROMPT) */}
@@ -784,7 +775,6 @@ export function DesignCanvasPane({
                     <CopyButton
                       text={activeSpec.externalPrompt}
                       label="Salin Prompt Desain"
-                      variant="primary"
                     />
                   </div>
                 </section>

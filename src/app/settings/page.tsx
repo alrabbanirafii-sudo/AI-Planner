@@ -51,6 +51,8 @@ interface AgyCliInfo {
 }
 
 const AGY_INSTALL_CMD_WIN = "irm https://antigravity.google/cli/install.ps1 | iex";
+const PRIMARY_PROVIDER_IDS: ProviderId[] = ["antigravity_cli", "gemini", "ollama"];
+const OTHER_PROVIDER_IDS: ProviderId[] = ["openrouter", "groq", "openai", "custom"];
 
 function SettingsForm({
   initialSettings,
@@ -71,6 +73,9 @@ function SettingsForm({
 }) {
   const defaultProvider = initialSettings?.provider || "gemini";
   const [provider, setProvider] = useState<ProviderId>(defaultProvider);
+  const [showOtherProviders, setShowOtherProviders] = useState(
+    !PRIMARY_PROVIDER_IDS.includes(defaultProvider)
+  );
   const [model, setModel] = useState(
     initialSettings?.model || PROVIDER_PRESETS[defaultProvider].defaultModel
   );
@@ -261,7 +266,8 @@ function SettingsForm({
         </h2>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {Object.values(PROVIDER_PRESETS).map((preset) => {
+          {PRIMARY_PROVIDER_IDS.map((id) => {
+            const preset = PROVIDER_PRESETS[id];
             const selected = provider === preset.id;
             return (
               <button
@@ -289,6 +295,53 @@ function SettingsForm({
               </button>
             );
           })}
+        </div>
+
+        <div className="space-y-2.5">
+          <button
+            type="button"
+            onClick={() => setShowOtherProviders((v) => !v)}
+            aria-expanded={showOtherProviders}
+            className="min-h-[36px] px-3 rounded-md text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+          >
+            {showOtherProviders
+              ? "Sembunyikan provider lain"
+              : "Provider lain (OpenRouter, Groq, OpenAI, Custom)"}
+          </button>
+
+          {showOtherProviders && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {OTHER_PROVIDER_IDS.map((id) => {
+                const preset = PROVIDER_PRESETS[id];
+                const selected = provider === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => handleSelectProvider(preset.id)}
+                    aria-pressed={selected}
+                    className={`text-left p-3.5 rounded-lg border transition-colors space-y-1 ${
+                      selected
+                        ? "border-[var(--accent-text)] bg-[var(--accent-soft)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-[var(--text-primary)]">
+                        {preset.name}
+                      </span>
+                      {selected && (
+                        <CheckIcon className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                      )}
+                    </div>
+                    <div className="text-xs font-medium text-[var(--accent-text)]">
+                      {preset.pricingLabel}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
 
@@ -905,6 +958,7 @@ function GithubIntegrationCard({
 
 export default function SettingsPage() {
   const { settings, theme, setTheme, refreshSettings } = useAppShell();
+  const [activeTab, setActiveTab] = useState<"ai" | "integrations">("ai");
   const [agyCliInfo, setAgyCliInfo] = useState<AgyCliInfo | null>(null);
   const [mcpInfo, setMcpInfo] = useState<{
     serverPath: string;
@@ -954,33 +1008,97 @@ export default function SettingsPage() {
   }, []);
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-      <div className="space-y-1.5 border-b border-[var(--border-subtle)] pb-4">
-        <h1 className="text-2xl font-bold text-[var(--text-primary)]">
-          Settings AI
-        </h1>
-        <p className="text-sm text-[var(--text-secondary)]">
-          Atur mode eksekusi, provider BYOK, coding agent, dan tema.
-        </p>
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <div className="space-y-4 border-b border-[var(--border-subtle)] pb-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold text-[var(--text-primary)]">
+            Settings AI
+          </h1>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Atur provider AI, model, tema, dan integrasi opsional.
+          </p>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Kategori pengaturan"
+          className="inline-flex p-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] max-w-full"
+        >
+          <button
+            id="tab-settings-ai"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "ai"}
+            aria-controls="panel-settings-ai"
+            onClick={() => setActiveTab("ai")}
+            className={`min-h-[40px] sm:min-h-[36px] px-4 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
+              activeTab === "ai"
+                ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            AI & Tampilan
+          </button>
+          <button
+            id="tab-settings-integrations"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "integrations"}
+            aria-controls="panel-settings-integrations"
+            onClick={() => setActiveTab("integrations")}
+            className={`inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[36px] px-4 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
+              activeTab === "integrations"
+                ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <span>Integrasi (Opsional)</span>
+            {settings?.hasGithubToken && (
+              <span
+                aria-hidden="true"
+                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                  activeTab === "integrations"
+                    ? "bg-white/90"
+                    : "bg-[var(--success)]"
+                }`}
+              />
+            )}
+          </button>
+        </div>
       </div>
 
-      <SettingsForm
-        key={settings ? "loaded" : "loading"}
-        initialSettings={settings}
-        theme={theme}
-        setTheme={setTheme}
-        refreshSettings={refreshSettings}
-        agyCliInfo={agyCliInfo}
-        checkingAgy={checkingAgy}
-        onRefreshAgyStatus={fetchAgyStatus}
-      />
+      <div
+        role="tabpanel"
+        id="panel-settings-ai"
+        aria-labelledby="tab-settings-ai"
+        hidden={activeTab !== "ai"}
+      >
+        <SettingsForm
+          key={settings ? "loaded" : "loading"}
+          initialSettings={settings}
+          theme={theme}
+          setTheme={setTheme}
+          refreshSettings={refreshSettings}
+          agyCliInfo={agyCliInfo}
+          checkingAgy={checkingAgy}
+          onRefreshAgyStatus={fetchAgyStatus}
+        />
+      </div>
 
-      <GithubIntegrationCard
-        settings={settings}
-        refreshSettings={refreshSettings}
-      />
+      <div
+        role="tabpanel"
+        id="panel-settings-integrations"
+        aria-labelledby="tab-settings-integrations"
+        hidden={activeTab !== "integrations"}
+        className="space-y-6"
+      >
+        <GithubIntegrationCard
+          settings={settings}
+          refreshSettings={refreshSettings}
+        />
 
-      <McpIntegrationCard mcpInfo={mcpInfo} />
+        <McpIntegrationCard mcpInfo={mcpInfo} />
+      </div>
     </div>
   );
 }
