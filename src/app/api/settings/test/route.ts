@@ -30,21 +30,25 @@ export async function POST(request: Request) {
       baseUrl: body.baseUrl?.trim() || current.baseUrl,
     });
 
-    try {
-      effective.baseUrl = validateProviderBaseUrl(
-        effective.baseUrl,
-        effective.provider
-      );
-    } catch (validationErr) {
-      return NextResponse.json(
-        {
-          error:
-            validationErr instanceof Error
-              ? validationErr.message
-              : "Base URL tidak valid.",
-        },
-        { status: 400 }
-      );
+    if (effective.provider === "antigravity_cli") {
+      effective.baseUrl = "";
+    } else {
+      try {
+        effective.baseUrl = validateProviderBaseUrl(
+          effective.baseUrl,
+          effective.provider
+        );
+      } catch (validationErr) {
+        return NextResponse.json(
+          {
+            error:
+              validationErr instanceof Error
+                ? validationErr.message
+                : "Base URL tidak valid.",
+          },
+          { status: 400 }
+        );
+      }
     }
 
     const result = await testProviderConnection(effective);

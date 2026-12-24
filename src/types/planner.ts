@@ -1,5 +1,6 @@
 export type ProviderId =
   | "gemini"
+  | "antigravity_cli"
   | "openrouter"
   | "groq"
   | "openai"

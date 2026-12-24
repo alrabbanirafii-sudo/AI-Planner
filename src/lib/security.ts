@@ -66,6 +66,9 @@ export function validateProviderBaseUrl(
   rawUrl: string,
   provider: string
 ): string {
+  if (provider === "antigravity_cli") {
+    return "";
+  }
   const trimmed = rawUrl.trim();
   if (!trimmed) {
     throw new Error("Base URL provider tidak boleh kosong.");

@@ -21,7 +21,7 @@ Workbench perencanaan produk berbahasa Indonesia untuk membantu alur **vibe codi
    - Simpan proyek milik sendiri ke **Template Saya** (`Simpan Template`), plus **Ekspor & Impor Blueprint (`.blueprint.json`)** untuk berbagi konteks proyek antar perangkat/tim.
 
 4. **Engine LLM Modular & BYOK**
-   - Mendukung **Google Gemini API** (default), **OpenRouter**, **Groq**, **OpenAI**, **Ollama (Lokal)**, dan endpoint kompatibel OpenAI custom, plus **Mode Template** (offline/statis tanpa API key).
+   - Mendukung **Google Gemini API** (default), **Antigravity CLI (`agy`)** (memakai kuota Google AI Pro / Antigravity lokal tanpa API key tambahan untuk pemakaian personal; mendukung mode **`auto`** cepat Gemini Helium/Neon Low, **`auto-claude`** kuota Claude terpisah, & **`gemini-pro-orchestrator-neon`**), **OpenRouter**, **Groq**, **OpenAI**, **Ollama (Lokal)**, dan endpoint kompatibel OpenAI custom, plus **Mode Template** (offline/statis tanpa API key).
    - **Parallel Split PRD**, **Partial Patch Revisi PRD**, output HTML Desain non-JSON (`<<<META>>>` + `<<<HTML>>>`), **Two-Stage Task Benchmark** paralel, kontrol `thinkingConfig`, dan progres live **SSE**.
    - **Export Bundle ZIP** berisi `PRD.md`, `TASKS.md`, `ANTIGRAVITY_START_PROMPT.md`, folder `prompts/`, dan folder `designs/` sesuai versi aktif yang dipilih.
 
@@ -29,6 +29,7 @@ Workbench perencanaan produk berbahasa Indonesia untuk membantu alur **vibe codi
    - **Tab `App Flow`:** Generate diagram **Mermaid** (`flowchart TD` + `erDiagram`) & tabel **Peta Rute**, ikut tema gelap/terang, serta banner sinkronisasi otomatis saat PRD naik versi.
    - **UX Brief (`DESIGN.md`) & Two-Way Import:** Menyusun UX & UI Brief (inventaris layar, hierarki informasi, state matrix, dan micro-copy Indonesia) tanpa mengunci palet warna/font slop agar visual 100% dirancang oleh coding agent + skill desainnya (`antislop`, `impeccable`, `ui-ux-pro-max`, dll.), lengkap dengan fitur **Impor / Paste `DESIGN.md` Final** dan **Import HTML Eksternal**.
    - **Smart Bundle ZIP:** Otomatis menyertakan `AGENTS.md`, `FLOW.md`, `DESIGN.md`, `PRD.md`, `TASKS.md`, `prompts/`, dan `designs/`.
+   - **1-Klik Siapkan Semua Paket:** Setelah PRD siap, bar **Paket Konteks** menjalankan `App Flow` + `UX Brief` secara paralel lalu `Task Benchmark`, kemudian langsung memunculkan tombol **Buat Repo GitHub & Folder Lokal**.
 
 6. **Local MCP Server `ai-planner-mcp` (Fase 4B + Fase 4D)**
    - Jalankan `npm run mcp` (atau daftarkan di `mcp_config.json` dari halaman `/settings`) agar coding agent bisa memanggil `list_projects`, `get_project_context`, `get_next_task`, `update_task_status`, `get_design_screen`, `export_workspace_files`, dan **`save_design_spec`** (menyimpan balik `DESIGN.md` final buatan agent) langsung tanpa copy-paste manual.

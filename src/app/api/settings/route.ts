@@ -3,6 +3,7 @@ import { connection, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb, getOrCreateSettings } from "@/db";
 import { settings } from "@/db/schema";
+import { detectAgyCli } from "@/lib/antigravity-cli";
 import { encryptSecret } from "@/lib/crypto";
 import { PROVIDER_PRESETS } from "@/lib/providers";
 import { validateProviderBaseUrl } from "@/lib/security";
@@ -15,6 +16,7 @@ export async function GET() {
   return NextResponse.json({
     settings: serializeSettings(row),
     presets: Object.values(PROVIDER_PRESETS),
+    agyCliInfo: detectAgyCli(),
     mcpInfo: {
       serverPath: path.join(process.cwd(), "mcp", "server.mjs"),
       dbPath: path.join(process.cwd(), "data", "ai-planner.db"),

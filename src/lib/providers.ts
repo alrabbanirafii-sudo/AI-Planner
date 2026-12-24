@@ -31,6 +31,26 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     keyUrl: "https://aistudio.google.com/apikey",
     keyPlaceholder: "AQ... atau AIzaSy...",
   },
+  antigravity_cli: {
+    id: "antigravity_cli",
+    name: "Antigravity CLI (agy)",
+    pricingLabel: "Pakai Kuota Google AI Pro / Antigravity",
+    description:
+      "Menjalankan model frontier lewat Antigravity CLI lokal (agy) memakai login Google AI Pro tanpa API key tambahan. Mode 'auto' (Gemini Helium/Neon) cepat & cerdas, atau 'auto-claude' memakai kuota Claude terpisah (0% makan kuota Gemini).",
+    defaultModel: "auto",
+    suggestedModels: [
+      "auto",
+      "auto-claude",
+      "claude-sonnet-5-5-low",
+      "gemini-helium-medium",
+      "gemini-4-neon-low",
+      "gemini-4-neon-medium",
+      "gemini-pro-orchestrator-neon",
+    ],
+    defaultBaseUrl: "",
+    requiresApiKey: false,
+    keyPlaceholder: "Tidak membutuhkan API key (memakai login agy CLI)",
+  },
   openrouter: {
     id: "openrouter",
     name: "OpenRouter",

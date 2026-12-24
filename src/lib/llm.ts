@@ -1,4 +1,5 @@
 import type { ProviderId } from "@/types/planner";
+import { AgyCliError, callAntigravityCli } from "./antigravity-cli";
 import { getEnvFallbackKey, PROVIDER_PRESETS } from "./providers";
 import { validateProviderBaseUrl } from "./security";
 
@@ -537,6 +538,25 @@ async function callOpenAiCompatible(
 async function callLlmRaw(options: LlmCallOptions): Promise<LlmRawResult> {
   if (options.config.provider === "gemini") {
     return callGemini(options);
+  }
+  if (options.config.provider === "antigravity_cli") {
+    try {
+      return await callAntigravityCli({
+        model: options.config.model,
+        systemPrompt: options.systemPrompt,
+        userPrompt: options.userPrompt,
+        jsonMode: options.jsonMode,
+        thinkingLevel: options.thinkingLevel,
+        maxTokens: options.maxTokens,
+        onChunk: options.onChunk,
+        signal: options.signal,
+      });
+    } catch (err) {
+      if (err instanceof AgyCliError) {
+        throw new LlmError(err.message, err.status);
+      }
+      throw err;
+    }
   }
   return callOpenAiCompatible(options);
 }

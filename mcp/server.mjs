@@ -184,19 +184,24 @@ function buildAgentsMdContent({ project, latestPrd, latestFlow, latestDesignSpec
   );
 
   const gitMode = project.git_workflow_mode || "solo_dev";
+  const hasRemote = Boolean(project.github_repo && String(project.github_repo).trim());
   const gitRules =
     gitMode === "feature_branch"
       ? [
-          "5. **Disiplin Git & Branching (Eksperimen Aman):** Dilarang ngoding langsung di `main`. Buat branch baru `feat/<kode-task>-<nama>` dari `dev` untuk setiap task atau eksperimen, commit setelah lulus lint/typecheck/build, merge ke `dev` untuk testing, lalu merge ke `main` hanya jika sudah stabil.",
+          hasRemote
+            ? "5. **Disiplin Git & Branching (Eksperimen Aman):** Dilarang ngoding langsung di `main`. Buat branch baru `feat/<kode-task>-<nama>` dari `dev` untuk setiap task atau fitur uji coba, commit setelah lulus lint/typecheck/build lalu langsung push ke remote (`git push -u origin <branch>`), merge ke `dev` & push `origin/dev` untuk testing, lalu merge/push ke `main` hanya jika sudah stabil dan disetujui user."
+            : "5. **Disiplin Git & Branching (Eksperimen Aman):** Dilarang ngoding langsung di `main`. Buat branch baru `feat/<kode-task>-<nama>` dari `dev` untuk setiap task atau eksperimen, commit setelah lulus lint/typecheck/build, merge ke `dev` untuk testing, lalu merge ke `main` hanya jika sudah stabil.",
         ]
       : gitMode === "solo_dev"
       ? [
-          "5. **Disiplin Git & Branching (Solo `main + dev`):** Dilarang ngoding langsung di `main`. Kerjakan di branch `dev`, commit berkala setelah lulus lint/typecheck/build, lalu merge ke `main` setelah dites.",
+          hasRemote
+            ? "5. **Disiplin Git & Branching (Solo `main + dev`):** Dilarang ngoding langsung di `main`. Kerjakan perubahan di branch `dev`, commit berkala dengan pesan jelas setelah lulus lint/typecheck/build lalu langsung push ke GitHub (`git push origin dev`) agar progres tercatat online, dan merge/push ke `main` hanya setelah dites dan disetujui user."
+            : "5. **Disiplin Git & Branching (Solo `main + dev`):** Dilarang ngoding langsung di `main`. Kerjakan di branch `dev`, commit berkala setelah lulus lint/typecheck/build, lalu merge ke `main` setelah dites.",
         ]
       : [];
 
   return [
-    `# AGENTS.md — Aturan Coding Agent untuk ${project.title}`,
+    `# AGENTS.md - Aturan Coding Agent untuk ${project.title}`,
     "",
     "## Konteks Proyek",
     `- **Nama Proyek:** ${project.title}`,

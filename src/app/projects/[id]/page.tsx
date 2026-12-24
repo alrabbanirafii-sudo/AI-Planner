@@ -13,6 +13,10 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useAppShell } from "@/components/AppShell";
 import { ClarifyingCard } from "@/components/ClarifyingCard";
+import {
+  ContextBundleBar,
+  type BundlePipelineSteps,
+} from "@/components/ContextBundleBar";
 import { DesignCanvasPane } from "@/components/DesignCanvasPane";
 import { FlowDiagramPane } from "@/components/FlowDiagramPane";
 import { PrdDocumentPane } from "@/components/PrdDocumentPane";
@@ -80,8 +84,11 @@ function ProjectWorkspaceContent({
     "revise_prd"
   );
   const [busyAction, setBusyAction] = useState<
-    "clarify" | "chat" | "tasks" | "design" | "flow" | "design_spec" | "rename" | null
+    "clarify" | "chat" | "tasks" | "design" | "flow" | "design_spec" | "bundle" | "rename" | null
   >(null);
+  const [bundleSteps, setBundleSteps] = useState<BundlePipelineSteps | null>(
+    null
+  );
   const [progressState, setProgressState] =
     useState<ClientProgressState | null>(null);
   const [isEnrichingTasks, setIsEnrichingTasks] = useState(false);
@@ -738,6 +745,173 @@ function ProjectWorkspaceContent({
     }
   };
 
+  const handleGenerateAllContext = async (useSimulation = false) => {
+    if (!bundle || bundle.prdVersions.length === 0 || busyAction !== null) {
+      return;
+    }
+
+    const curPrdVer = bundle.prdVersions[0]?.versionNumber || 0;
+    const curFlows = bundle.flows || [];
+    const curSpecs = bundle.designSpecs || [];
+    const curFlowOutdated =
+      curFlows.length > 0 &&
+      curPrdVer > 0 &&
+      curFlows[0].prdVersionNumber < curPrdVer;
+    const curSpecOutdated =
+      curSpecs.length > 0 &&
+      curPrdVer > 0 &&
+      curSpecs[0].prdVersionNumber < curPrdVer;
+
+    const needFlow = curFlows.length === 0 || curFlowOutdated;
+    const needDesignSpec = curSpecs.length === 0 || curSpecOutdated;
+    const needTasks = bundle.tasks.length === 0;
+
+    if (!needFlow && !needDesignSpec && !needTasks) {
+      setGitPanelOpen(true);
+      return;
+    }
+
+    setBusyAction("bundle");
+    setActionError(null);
+    setNeedsSimulationFallback(null);
+    setBundleSteps({
+      flow: needFlow ? "running" : "skipped",
+      designSpec: needDesignSpec ? "running" : "skipped",
+      tasks: needTasks ? "pending" : "skipped",
+    });
+
+    const failures: string[] = [];
+    let firstErrorMsg = "";
+    let canFallbackSim = false;
+
+    const recordErr = (label: string, err: unknown) => {
+      failures.push(label);
+      if (err instanceof ClientApiError) {
+        if (
+          err.code === "API_KEY_REQUIRED" ||
+          err.status === 429 ||
+          err.status === 503
+        ) {
+          canFallbackSim = true;
+        }
+        if (!firstErrorMsg) {
+          firstErrorMsg = err.userMessage || err.code || `Gagal menyusun ${label}.`;
+        }
+      } else if (!firstErrorMsg) {
+        firstErrorMsg = `Koneksi gagal saat menyusun ${label}.`;
+      }
+    };
+
+    try {
+      const parallelJobs: Promise<void>[] = [];
+
+      if (needFlow) {
+        parallelJobs.push(
+          postWithProgress<ProjectBundleResponse>(
+            `/api/projects/${projectId}/flows/generate`,
+            {
+              customInstruction: curFlowOutdated
+                ? `Sinkronkan App Flow & ERD dengan perubahan terbaru di PRD v${curPrdVer}`
+                : undefined,
+              useSimulation,
+            }
+          )
+            .then((data) => {
+              setBundle((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      flows: data.flows ?? prev.flows,
+                      project: data.project,
+                    }
+                  : data
+              );
+              setBundleSteps((prev) =>
+                prev ? { ...prev, flow: "done" } : prev
+              );
+            })
+            .catch((err) => {
+              recordErr("App Flow", err);
+              setBundleSteps((prev) =>
+                prev ? { ...prev, flow: "error" } : prev
+              );
+            })
+        );
+      }
+
+      if (needDesignSpec) {
+        parallelJobs.push(
+          postWithProgress<ProjectBundleResponse>(
+            `/api/projects/${projectId}/design-specs/generate`,
+            {
+              stylePreset: "auto",
+              customInstruction: curSpecOutdated
+                ? `Sinkronkan UX Brief (DESIGN.md) dengan perubahan terbaru di PRD v${curPrdVer}`
+                : undefined,
+              useSimulation,
+            }
+          )
+            .then((data) => {
+              setBundle((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      designSpecs: data.designSpecs ?? prev.designSpecs,
+                      project: data.project,
+                    }
+                  : data
+              );
+              setBundleSteps((prev) =>
+                prev ? { ...prev, designSpec: "done" } : prev
+              );
+            })
+            .catch((err) => {
+              recordErr("UX Brief", err);
+              setBundleSteps((prev) =>
+                prev ? { ...prev, designSpec: "error" } : prev
+              );
+            })
+        );
+      }
+
+      if (parallelJobs.length > 0) {
+        await Promise.allSettled(parallelJobs);
+      }
+
+      if (needTasks) {
+        setBundleSteps((prev) => (prev ? { ...prev, tasks: "running" } : prev));
+        try {
+          const data = await postWithProgress<
+            ProjectBundleResponse & { hasPendingEnrichment?: boolean }
+          >(`/api/projects/${projectId}/tasks/generate`, { useSimulation });
+          setBundle(data);
+          setBundleSteps((prev) => (prev ? { ...prev, tasks: "done" } : prev));
+          if (data.hasPendingEnrichment) {
+            void runBackgroundTaskEnrichment();
+          }
+        } catch (err) {
+          recordErr("Task Benchmark", err);
+          setBundleSteps((prev) => (prev ? { ...prev, tasks: "error" } : prev));
+        }
+      }
+
+      await refreshProjects();
+
+      if (failures.length > 0) {
+        setActionError(
+          `Sebagian paket gagal disiapkan (${failures.join(", ")}): ${firstErrorMsg}. Klik lagi untuk melanjutkan bagian yang belum selesai.`
+        );
+        if (canFallbackSim) {
+          setNeedsSimulationFallback(
+            () => () => void handleGenerateAllContext(true)
+          );
+        }
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const handleSaveAsTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingTemplate(true);
@@ -1145,6 +1319,29 @@ function ProjectWorkspaceContent({
             Lihat Template
           </Link>
         </div>
+      )}
+
+      {/* One-Click Context Bundle Bar */}
+      {hasPrd && (
+        <ContextBundleBar
+          projectId={project.id}
+          latestPrdVersion={latestPrdVersion}
+          designVersionsQuery={designVersionsQuery}
+          flowReady={flows.length > 0}
+          flowOutdated={flowOutdated}
+          designSpecReady={designSpecs.length > 0}
+          designSpecOutdated={designSpecOutdated}
+          tasksReady={tasks.length > 0}
+          tasksCount={tasks.length}
+          hasGithubRepo={Boolean(project.githubRepo)}
+          isRunning={busyAction === "bundle"}
+          isAnyBusy={busyAction !== null}
+          isEnrichingTasks={isEnrichingTasks}
+          steps={bundleSteps}
+          onRunAll={() => void handleGenerateAllContext(false)}
+          onOpenGitHubKickoff={() => setGitPanelOpen(true)}
+          onSelectTab={(tab) => setActiveTab(tab)}
+        />
       )}
 
       {/* Action Error Alert */}
