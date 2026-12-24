@@ -32,7 +32,7 @@ const EXAMPLE_IDEAS = [
 
 export default function HomePage() {
   const router = useRouter();
-  const { projects, projectsLoading, refreshProjects } = useAppShell();
+  const { projects, projectsLoading, desktopCollapsed, refreshProjects } = useAppShell();
 
   const [homeTab, setHomeTab] = useState<"plan" | "design">("plan");
   const [idea, setIdea] = useState("");
@@ -128,20 +128,27 @@ export default function HomePage() {
     <div className="max-w-5xl mx-auto px-4 sm:px-8 py-8 sm:py-12 space-y-10">
       {/* Main Idea Composer */}
       <section aria-labelledby="composer-heading" className="space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-          <h1
-            id="composer-heading"
-            className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]"
-          >
-            {homeTab === "plan"
-              ? "Mau bikin apa hari ini?"
-              : "Mau desain tampilan apa?"}
-          </h1>
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div className="space-y-1">
+            <h1
+              id="composer-heading"
+              className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]"
+            >
+              {homeTab === "plan"
+                ? "Mau bikin apa hari ini?"
+                : "Mau desain tampilan apa?"}
+            </h1>
+            <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
+              {homeTab === "plan"
+                ? "Tulis ide aplikasimu, AI bantu susun spesifikasi (PRD), alur layar, dan daftar task siap ngoding."
+                : "Deskripsikan tampilan yang kamu bayangkan untuk dibuat prototipe HTML interaktif secara cepat."}
+            </p>
+          </div>
 
           <div
             role="tablist"
             aria-label="Pilih mode workspace"
-            className="inline-flex p-0.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] self-start"
+            className="inline-flex p-0.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] self-start shrink-0"
           >
             <button
               type="button"
@@ -151,10 +158,10 @@ export default function HomePage() {
                 setHomeTab("plan");
                 setError(null);
               }}
-              className={`min-h-[36px] px-4 rounded-md text-xs font-semibold transition-colors ${
+              className={`min-h-[36px] px-4 rounded-md text-xs font-semibold border transition-colors ${
                 homeTab === "plan"
-                  ? "bg-[var(--accent)] text-[var(--accent-fg)]"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)] border-[var(--border-strong)]/60"
+                  : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
               Plan
@@ -167,10 +174,10 @@ export default function HomePage() {
                 setHomeTab("design");
                 setError(null);
               }}
-              className={`min-h-[36px] px-4 rounded-md text-xs font-semibold transition-colors ${
+              className={`min-h-[36px] px-4 rounded-md text-xs font-semibold border transition-colors ${
                 homeTab === "design"
-                  ? "bg-[var(--accent)] text-[var(--accent-fg)]"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)] border-[var(--border-strong)]/60"
+                  : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
               Desain
@@ -361,6 +368,9 @@ export default function HomePage() {
 
         {/* Compact Quick Examples */}
         <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-[var(--text-muted)] mr-0.5">
+            Contoh ide:
+          </span>
           {EXAMPLE_IDEAS.map((item) => (
             <button
               key={item.label}
@@ -376,7 +386,10 @@ export default function HomePage() {
 
       {/* Saved Projects */}
       {(projectsLoading || projects.length > 0) && (
-        <section aria-labelledby="recent-projects-heading" className="space-y-3">
+        <section
+          aria-labelledby="recent-projects-heading"
+          className={desktopCollapsed ? "space-y-3" : "space-y-3 lg:hidden"}
+        >
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
             <h2
               id="recent-projects-heading"
