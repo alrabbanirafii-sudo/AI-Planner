@@ -60,33 +60,33 @@ export function buildAgentsMd(params: {
     params;
 
   const contextFiles: string[] = [
-    `- \`PRD.md\` — Spesifikasi produk, kebutuhan, alur, skema data, dan batasan v1${
+    `- \`PRD.md\`: Spesifikasi produk, kebutuhan, alur, skema data, dan batasan v1${
       latestPrd ? ` (Versi ${latestPrd.versionNumber})` : ""
     }.`,
   ];
   if (latestFlow) {
     contextFiles.push(
-      `- \`FLOW.md\` — Diagram Mermaid User Flow, Database ERD, dan Peta Rute halaman (v${latestFlow.versionNumber}).`
+      `- \`FLOW.md\`: Diagram Mermaid User Flow, Database ERD, dan Peta Rute halaman (v${latestFlow.versionNumber}).`
     );
   }
   if (latestDesignSpec) {
     contextFiles.push(
-      `- \`DESIGN.md\` — UX & UI Brief (karakter produk, inventaris layar, state matrix, dan delegasi visual) atau Design System final buatan agent (v${latestDesignSpec.versionNumber}).`
+      `- \`DESIGN.md\`: UX & UI Brief (karakter produk, inventaris layar, state matrix, dan delegasi visual) atau Design System final buatan agent (v${latestDesignSpec.versionNumber}).`
     );
   }
   if (designs.length > 0) {
     contextFiles.push(
-      `- \`designs/*.html\` — Referensi prototipe HTML interaktif per layar (${designs
+      `- \`designs/*.html\`: Referensi prototipe HTML interaktif per layar (${designs
         .map((d) => d.name)
         .join(", ")}).`
     );
   }
   contextFiles.push(
-    "- `TASKS.md` & `prompts/*.md` — Daftar task bertahap beserta kriteria selesai."
+    "- `TASKS.md` & `prompts/*.md`: Daftar task bertahap beserta kriteria selesai."
   );
 
   return [
-    `# AGENTS.md — Aturan Coding Agent untuk ${project.title}`,
+    `# AGENTS.md - Aturan Coding Agent untuk ${project.title}`,
     "",
     "## Konteks Proyek",
     `- **Nama Proyek:** ${project.title}`,
@@ -179,7 +179,7 @@ export function buildAgentKickoffPrompt(
   const gitMode = project.gitWorkflowMode || "solo_dev";
   if (gitMode !== "none") {
     extraReadSteps.push(
-      `   - Pastikan Git siap: cek apakah repo sudah \`git init\` dan punya \`.gitignore\`, buat branch \`dev\` dari \`main\`${
+      `   - Pastikan Git siap: cek apakah repo sudah \`git init\` dan punya \`.gitignore\`, pastikan berada di branch \`dev\` (buat dari \`main\` jika belum ada)${
         project.githubRepo
           ? `, dan tautkan remote \`origin\` ke \`https://github.com/${project.githubRepo}.git\``
           : ""
@@ -199,7 +199,7 @@ export function buildAgentKickoffPrompt(
     }${contextExtras?.latestDesignSpec ? ", DESIGN.md" : ""}).`,
     "",
     `Tugas Onboarding (lakukan sekarang sebelum mulai ngoding fitur):`,
-    `1. Cek apakah folder workspace saat ini sudah memiliki package.json atau masih folder kosong hasil ekstrak ZIP bundle. Jika masih kosong, catat langkah scaffold proyek awal sebelum mengeksekusi task pertama.`,
+    `1. Cek apakah folder workspace saat ini sudah memiliki package.json atau masih folder awal yang baru berisi dokumen konteks dari AI-Planner. Jika masih kosong, catat langkah scaffold proyek awal sebelum mengeksekusi task pertama.`,
     `2. Baca AGENTS.md (jika ada) dan PRD.md untuk memahami aturan proyek, tujuan produk, alur pengguna, arsitektur, skema penyimpanan data, dan batasan v1.`,
     ...extraReadSteps,
     `3. Baca TASKS.md untuk melihat pembagian fase, urutan task, dan kriteria selesai (acceptance criteria).`,

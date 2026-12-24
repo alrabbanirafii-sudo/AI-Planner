@@ -19,6 +19,7 @@ interface ProjectGitPanelProps {
   project: PlannerProject;
   hasGithubToken: boolean;
   onProjectUpdated: (nextProject: PlannerProject) => void;
+  onTasksSynced?: () => void;
   onClose: () => void;
 }
 
@@ -36,6 +37,7 @@ export function ProjectGitPanel({
   project,
   hasGithubToken,
   onProjectUpdated,
+  onTasksSynced,
   onClose,
 }: ProjectGitPanelProps) {
   const [gitWorkflowMode, setGitWorkflowMode] = useState<GitWorkflowMode>(
@@ -57,6 +59,7 @@ export function ProjectGitPanel({
   const [loadingStatus, setLoadingStatus] = useState(false);
 
   const [syncingDocs, setSyncingDocs] = useState(false);
+  const [pullingTasks, setPullingTasks] = useState(false);
   const [syncMsg, setSyncMsg] = useState<{ ok: boolean; text: string } | null>(
     null
   );
@@ -81,6 +84,7 @@ export function ProjectGitPanel({
     ok: boolean;
     text: string;
     url?: string;
+    linkLabel?: string;
   } | null>(null);
 
   const fetchGitStatus = useCallback(
@@ -211,6 +215,7 @@ export function ProjectGitPanel({
       const data = (await res.json().catch(() => ({}))) as {
         fileCount?: number;
         targetDir?: string;
+        pulledTaskUpdates?: number;
         error?: string;
       };
       if (!res.ok) {
@@ -220,10 +225,17 @@ export function ProjectGitPanel({
         });
         return;
       }
+      const pulledNote =
+        data.pulledTaskUpdates && data.pulledTaskUpdates > 0
+          ? ` (${data.pulledTaskUpdates} status task dari TASKS.md ikut tersinkron)`
+          : "";
       setSyncMsg({
         ok: true,
-        text: `${data.fileCount} file konteks berhasil ditulis ke ${data.targetDir}.`,
+        text: `${data.fileCount} file konteks berhasil ditulis ke ${data.targetDir}${pulledNote}.`,
       });
+      if (data.pulledTaskUpdates && data.pulledTaskUpdates > 0) {
+        onTasksSynced?.();
+      }
       void fetchGitStatus(false);
     } catch {
       setSyncMsg({
@@ -232,6 +244,60 @@ export function ProjectGitPanel({
       });
     } finally {
       setSyncingDocs(false);
+    }
+  };
+
+  const handlePullTaskStatuses = async () => {
+    setPullingTasks(true);
+    setSyncMsg(null);
+    try {
+      const res = await fetch(`/api/projects/${project.id}/git/sync-docs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "pull_tasks",
+          workspacePath: workspacePath.trim() || undefined,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        taskFileFound?: boolean;
+        syncedCount?: number;
+        totalMatched?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        setSyncMsg({
+          ok: false,
+          text: data.error || "Gagal menarik status task dari TASKS.md.",
+        });
+        return;
+      }
+      if (!data.taskFileFound) {
+        setSyncMsg({
+          ok: false,
+          text: "File TASKS.md tidak ditemukan di folder proyek tersebut.",
+        });
+        return;
+      }
+      if (data.syncedCount && data.syncedCount > 0) {
+        setSyncMsg({
+          ok: true,
+          text: `${data.syncedCount} status task berhasil ditarik dari TASKS.md lokal.`,
+        });
+        onTasksSynced?.();
+      } else {
+        setSyncMsg({
+          ok: true,
+          text: "Status task sudah sinkron (tidak ada perubahan baru di TASKS.md).",
+        });
+      }
+    } catch {
+      setSyncMsg({
+        ok: false,
+        text: "Koneksi gagal saat menarik status task.",
+      });
+    } finally {
+      setPullingTasks(false);
     }
   };
 
@@ -315,7 +381,12 @@ export function ProjectGitPanel({
       const branches = data.branchesPushed?.join(" & ") || "main";
       const okText = `Selesai! ${data.fileCount} file ditulis ke ${data.targetDir}, branch ${branches} sudah di-push ke GitHub.`;
       setRepoResult({ ok: true, text: okText, url: data.repo.htmlUrl });
-      setPrResult({ ok: true, text: okText, url: data.repo.htmlUrl });
+      setPrResult({
+        ok: true,
+        text: okText,
+        url: data.repo.htmlUrl,
+        linkLabel: "Buka Repo di GitHub",
+      });
     } catch {
       const msg = "Koneksi gagal saat menyiapkan repo & Git lokal.";
       setRepoResult({ ok: false, text: msg });
@@ -355,7 +426,9 @@ export function ProjectGitPanel({
         ok: true,
         text: `PR #${data.pr.number} berhasil dibuat.`,
         url: data.pr.htmlUrl,
+        linkLabel: "Lihat PR di GitHub",
       });
+      onTasksSynced?.();
     } catch {
       setPrResult({
         ok: false,
@@ -533,11 +606,19 @@ export function ProjectGitPanel({
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <button
               type="button"
-              disabled={syncingDocs || !workspacePath.trim()}
+              disabled={syncingDocs || pullingTasks || !workspacePath.trim()}
               onClick={() => void handleSyncDocs()}
               className="min-h-[36px] px-3.5 rounded-md text-xs font-semibold border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] disabled:opacity-50 whitespace-nowrap"
             >
               {syncingDocs ? "Menyinkronkan..." : "Sync Docs ke Folder"}
+            </button>
+            <button
+              type="button"
+              disabled={pullingTasks || syncingDocs || !workspacePath.trim()}
+              onClick={() => void handlePullTaskStatuses()}
+              className="min-h-[36px] px-3 rounded-md text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50 whitespace-nowrap"
+            >
+              {pullingTasks ? "Menarik..." : "Tarik Status Task"}
             </button>
           </div>
           {syncMsg && (
@@ -753,7 +834,7 @@ export function ProjectGitPanel({
                       rel="noopener noreferrer"
                       className="underline text-[var(--accent-text)]"
                     >
-                      Lihat PR di GitHub
+                      {prResult.linkLabel || "Lihat PR di GitHub"}
                     </a>
                   )}
                 </p>

@@ -130,6 +130,20 @@ function ProjectWorkspaceContent({
     }
   }, [projectId]);
 
+  const refreshBundleSilent = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/projects/${projectId}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as ProjectBundleResponse;
+      setBundle(data);
+      await refreshProjects();
+    } catch {
+      // Ignore silent refresh errors
+    }
+  }, [projectId, refreshProjects]);
+
   const runBackgroundTaskEnrichment = useCallback(async () => {
     if (enrichInFlightRef.current) return;
     enrichInFlightRef.current = true;
@@ -1050,6 +1064,7 @@ function ProjectWorkspaceContent({
               prev ? { ...prev, project: nextProject } : prev
             )
           }
+          onTasksSynced={() => void refreshBundleSilent()}
           onClose={() => setGitPanelOpen(false)}
         />
       )}

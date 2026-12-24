@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb, getOrCreateSettings } from "@/db";
-import { projects } from "@/db/schema";
+import { projects, tasks } from "@/db/schema";
 import {
   buildAgentKickoffPrompt,
   buildAgentsMd,
@@ -269,6 +269,121 @@ export function getLocalGitStatus(workspacePath: string): LocalGitStatus {
   };
 }
 
+export function parseTaskStatusesFromMarkdown(
+  markdown: string
+): Map<string, "done" | "failed" | "todo"> {
+  const result = new Map<string, "done" | "failed" | "todo">();
+  const regex = /^(?:#{2,4}\s+|[-*]\s+)\[([xX!\s])\]\s+`?([A-Za-z]+-\d+)`?\b/gm;
+  for (const match of markdown.matchAll(regex)) {
+    const marker = match[1].toLowerCase();
+    const code = match[2].toUpperCase();
+    if (marker === "x") {
+      result.set(code, "done");
+    } else if (marker === "!") {
+      result.set(code, "failed");
+    } else if (!result.has(code)) {
+      result.set(code, "todo");
+    }
+  }
+  return result;
+}
+
+export function syncTaskStatusesFromWorkspace(
+  projectId: string,
+  overridePath?: string
+): {
+  syncedCount: number;
+  totalMatched: number;
+  taskFileFound: boolean;
+} {
+  const db = getDb();
+  const project = db
+    .select()
+    .from(projects)
+    .where(eq(projects.id, projectId))
+    .get();
+  if (!project) {
+    throw new Error("Proyek tidak ditemukan.");
+  }
+
+  const rawPath = (overridePath ?? project.workspacePath ?? "").trim();
+  if (!rawPath) {
+    return { syncedCount: 0, totalMatched: 0, taskFileFound: false };
+  }
+
+  const targetDir = validateWorkspacePath(rawPath);
+  if (!targetDir) {
+    return { syncedCount: 0, totalMatched: 0, taskFileFound: false };
+  }
+
+  const tasksPath = path.join(/*turbopackIgnore: true*/ targetDir, "TASKS.md");
+  if (!fs.existsSync(/*turbopackIgnore: true*/ tasksPath)) {
+    return { syncedCount: 0, totalMatched: 0, taskFileFound: false };
+  }
+
+  const markdown = fs.readFileSync(/*turbopackIgnore: true*/ tasksPath, "utf8");
+  const parsed = parseTaskStatusesFromMarkdown(markdown);
+  if (parsed.size === 0) {
+    return { syncedCount: 0, totalMatched: 0, taskFileFound: true };
+  }
+
+  const projectTasks = db
+    .select()
+    .from(tasks)
+    .where(eq(tasks.projectId, projectId))
+    .all();
+
+  const now = Date.now();
+  let totalMatched = 0;
+  let syncedCount = 0;
+
+  for (const task of projectTasks) {
+    const fileStatus = parsed.get(task.code.toUpperCase());
+    if (!fileStatus) continue;
+    totalMatched += 1;
+
+    if (fileStatus === "done" && task.status !== "done") {
+      db.update(tasks)
+        .set({ status: "done", updatedAt: now })
+        .where(and(eq(tasks.id, task.id), eq(tasks.projectId, projectId)))
+        .run();
+      syncedCount += 1;
+    } else if (
+      fileStatus === "failed" &&
+      (task.status === "todo" || task.status === "in_progress")
+    ) {
+      db.update(tasks)
+        .set({ status: "failed", updatedAt: now })
+        .where(and(eq(tasks.id, task.id), eq(tasks.projectId, projectId)))
+        .run();
+      syncedCount += 1;
+    }
+  }
+
+  if (syncedCount > 0) {
+    const refreshedTasks = db
+      .select({ status: tasks.status })
+      .from(tasks)
+      .where(eq(tasks.projectId, projectId))
+      .all();
+    const allDone =
+      refreshedTasks.length > 0 &&
+      refreshedTasks.every((t) => t.status === "done");
+
+    db.update(projects)
+      .set({
+        ...(allDone && project.status !== "completed"
+          ? { status: "completed" }
+          : {}),
+        updatedAt: now,
+      })
+      .where(eq(projects.id, projectId))
+      .run();
+  }
+
+  return { syncedCount, totalMatched, taskFileFound: true };
+}
+
 export function syncProjectDocsToWorkspace(
   projectId: string,
   overridePath?: string
@@ -277,19 +392,33 @@ export function syncProjectDocsToWorkspace(
   targetDir: string;
   fileCount: number;
   files: string[];
+  pulledTaskUpdates: number;
 } {
-  const bundle = loadProjectBundle(projectId);
-  if (!bundle) {
+  let pulledTaskUpdates = 0;
+  const initialBundle = loadProjectBundle(projectId);
+  if (!initialBundle) {
     throw new Error("Proyek tidak ditemukan.");
   }
 
-  const rawPath = overridePath ?? bundle.project.workspacePath;
+  const rawPath = overridePath ?? initialBundle.project.workspacePath;
   const targetDir = validateWorkspacePath(rawPath);
   if (!targetDir) {
     throw new Error(
       "Folder proyek lokal belum diatur. Isi path folder proyek terlebih dahulu."
     );
   }
+
+  try {
+    const pulled = syncTaskStatusesFromWorkspace(projectId, targetDir);
+    pulledTaskUpdates = pulled.syncedCount;
+  } catch {
+    pulledTaskUpdates = 0;
+  }
+
+  const bundle =
+    pulledTaskUpdates > 0
+      ? loadProjectBundle(projectId) || initialBundle
+      : initialBundle;
 
   const settingsRow = getOrCreateSettings();
   const preferredAgent = settingsRow.preferredAgent || "Antigravity";
@@ -386,6 +515,7 @@ export function syncProjectDocsToWorkspace(
     targetDir,
     fileCount: writtenFiles.length,
     files: writtenFiles,
+    pulledTaskUpdates,
   };
 }
 
@@ -578,6 +708,8 @@ export interface BootstrapGitRepoResult {
 const DEFAULT_GITIGNORE = [
   "node_modules/",
   ".next/",
+  "next-env.d.ts",
+  "*.tsbuildinfo",
   ".env",
   ".env*.local",
   "data/",

@@ -5,6 +5,7 @@ import { projects, tasks } from "@/db/schema";
 import {
   createGithubPullRequest,
   resolveActiveGithubToken,
+  syncTaskStatusesFromWorkspace,
 } from "@/lib/git-github";
 
 export async function POST(
@@ -62,6 +63,14 @@ export async function POST(
         { error: "Branch asal (head) wajib diisi." },
         { status: 400 }
       );
+    }
+
+    if (project.workspacePath) {
+      try {
+        syncTaskStatusesFromWorkspace(id, project.workspacePath);
+      } catch {
+        // Ignore workspace read errors while creating PR
+      }
     }
 
     const projectTasks = db
