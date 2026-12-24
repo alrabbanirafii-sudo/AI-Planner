@@ -35,7 +35,6 @@ interface ShellContextValue {
   projectsError: string | null;
   settings: PublicSettings | null;
   theme: ThemeMode;
-  desktopCollapsed: boolean;
   setTheme: (next: ThemeMode) => Promise<void>;
   refreshProjects: () => Promise<void>;
   refreshSettings: () => Promise<void>;
@@ -332,10 +331,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <AppLink
           href="/"
           onClick={closeMobileIfOpen}
-          className={`flex items-center gap-2.5 w-full min-h-[44px] px-3 rounded-md text-sm font-semibold border transition-colors ${
+          className={`flex items-center gap-2.5 w-full min-h-[44px] px-3 rounded-md text-sm font-semibold transition-colors ${
             pathname === "/"
-              ? "bg-[var(--bg-surface-2)] border-[var(--border-strong)] text-[var(--text-primary)]"
-              : "bg-[var(--bg-surface-2)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+              ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+              : "bg-[var(--bg-surface-2)] text-[var(--text-primary)] hover:bg-[var(--border-subtle)]"
           }`}
         >
           <PlusIcon className="w-4 h-4 shrink-0" />
@@ -538,7 +537,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         projectsError,
         settings,
         theme,
-        desktopCollapsed,
         setTheme,
         refreshProjects,
         refreshSettings,
@@ -581,8 +579,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
 
         <div className="flex-1 min-w-0 flex flex-col min-h-screen">
-          {/* Compact Top Header (borderless on desktop for native desktop feel) */}
-          <header className="sticky top-0 lg:static z-30 border-b lg:border-b-0 border-[var(--border-subtle)] bg-[var(--bg-canvas)] lg:bg-transparent px-4 sm:px-6 h-14 lg:h-12 lg:pt-2 flex items-center justify-between gap-3">
+          {/* Compact Top Header */}
+          <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 min-w-0">
               <button
                 ref={mobileTriggerRef}
