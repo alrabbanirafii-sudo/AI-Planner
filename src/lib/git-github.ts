@@ -1,7 +1,9 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { getOrCreateSettings } from "@/db";
+import { eq } from "drizzle-orm";
+import { getDb, getOrCreateSettings } from "@/db";
+import { projects } from "@/db/schema";
 import {
   buildAgentKickoffPrompt,
   buildAgentsMd,
@@ -558,5 +560,213 @@ export async function createGithubPullRequest(params: {
     htmlUrl: pr.html_url,
     title: pr.title,
     state: pr.state,
+  };
+}
+
+export interface BootstrapGitRepoResult {
+  repo: {
+    fullName: string;
+    htmlUrl: string;
+  };
+  targetDir: string;
+  fileCount: number;
+  branchesPushed: string[];
+  activeBranch: string;
+  localStatus: LocalGitStatus;
+}
+
+const DEFAULT_GITIGNORE = [
+  "node_modules/",
+  ".next/",
+  ".env",
+  ".env*.local",
+  "data/",
+  "*.db",
+  "*.db-wal",
+  "*.db-shm",
+  ".DS_Store",
+  "",
+].join("\n");
+
+export async function bootstrapProjectGitRepo(params: {
+  projectId: string;
+  token: string;
+  repoName?: string;
+  description?: string;
+  isPrivate?: boolean;
+  workspacePath?: string;
+}): Promise<BootstrapGitRepoResult> {
+  const bundle = loadProjectBundle(params.projectId);
+  if (!bundle) {
+    throw new Error("Proyek tidak ditemukan.");
+  }
+
+  const cleanToken = params.token.trim();
+  if (!cleanToken) {
+    throw new Error(
+      "GitHub Personal Access Token belum diatur. Tambahkan di halaman Settings."
+    );
+  }
+
+  const ghUser = await testGithubToken(cleanToken);
+
+  let fullName = bundle.project.githubRepo.trim();
+  let htmlUrl = fullName ? `https://github.com/${fullName}` : "";
+
+  if (!fullName) {
+    const repoName =
+      params.repoName?.trim() || slugifyFilename(bundle.project.title);
+    const created = await createGithubRepo({
+      token: cleanToken,
+      name: repoName,
+      description:
+        params.description?.trim() || bundle.project.idea.slice(0, 200),
+      isPrivate: params.isPrivate !== false,
+    });
+    fullName = created.fullName;
+    htmlUrl = created.htmlUrl;
+  }
+
+  const repoSlug = fullName.split("/")[1] || slugifyFilename(bundle.project.title);
+  const rawTarget =
+    params.workspacePath?.trim() ||
+    bundle.project.workspacePath.trim() ||
+    path.resolve(process.cwd(), "..", repoSlug);
+
+  const targetDir = validateWorkspacePath(rawTarget);
+  if (!targetDir) {
+    throw new Error("Path folder proyek lokal tidak valid.");
+  }
+
+  const db = getDb();
+  db.update(projects)
+    .set({
+      githubRepo: fullName,
+      workspacePath: targetDir,
+      updatedAt: Date.now(),
+    })
+    .where(eq(projects.id, params.projectId))
+    .run();
+
+  const syncRes = syncProjectDocsToWorkspace(params.projectId, targetDir);
+
+  const gitignorePath = path.join(/*turbopackIgnore: true*/ targetDir, ".gitignore");
+  if (!fs.existsSync(/*turbopackIgnore: true*/ gitignorePath)) {
+    fs.writeFileSync(/*turbopackIgnore: true*/ gitignorePath, DEFAULT_GITIGNORE, "utf8");
+  }
+
+  let isGitRepo = false;
+  try {
+    isGitRepo =
+      runGit(targetDir, ["rev-parse", "--is-inside-work-tree"]) === "true";
+  } catch {
+    isGitRepo = false;
+  }
+
+  if (!isGitRepo) {
+    runGit(targetDir, ["init", "-b", "main"]);
+  }
+
+  const remoteUrl = `https://github.com/${fullName}.git`;
+  try {
+    runGit(targetDir, ["remote", "get-url", "origin"]);
+    runGit(targetDir, ["remote", "set-url", "origin", remoteUrl]);
+  } catch {
+    runGit(targetDir, ["remote", "add", "origin", remoteUrl]);
+  }
+
+  let hasAuthorName = false;
+  let hasAuthorEmail = false;
+  try {
+    hasAuthorName = Boolean(runGit(targetDir, ["config", "user.name"]));
+  } catch {
+    hasAuthorName = false;
+  }
+  try {
+    hasAuthorEmail = Boolean(runGit(targetDir, ["config", "user.email"]));
+  } catch {
+    hasAuthorEmail = false;
+  }
+
+  const authorArgs =
+    hasAuthorName && hasAuthorEmail
+      ? []
+      : [
+          "-c",
+          `user.name=${ghUser.login}`,
+          "-c",
+          `user.email=${ghUser.login}@users.noreply.github.com`,
+        ];
+
+  runGit(targetDir, ["add", "-A"]);
+  const dirtyOut = runGit(targetDir, ["status", "--porcelain"]);
+  if (dirtyOut) {
+    runGit(targetDir, [
+      ...authorArgs,
+      "commit",
+      "-m",
+      "chore: inisialisasi konteks proyek dari AI-Planner",
+    ]);
+  }
+
+  let currentBranch = "main";
+  try {
+    currentBranch = runGit(targetDir, ["branch", "--show-current"]) || "main";
+  } catch {
+    currentBranch = "main";
+  }
+
+  const basicAuth = Buffer.from(`x-access-token:${cleanToken}`, "utf8").toString(
+    "base64"
+  );
+  const authArgs = [
+    "-c",
+    `http.https://github.com/.extraheader=AUTHORIZATION: basic ${basicAuth}`,
+  ];
+  const sanitizeErr = (err: unknown): string => {
+    const raw =
+      err instanceof Error ? err.message : "Gagal melakukan git push ke GitHub.";
+    return raw
+      .replaceAll(basicAuth, "[REDACTED]")
+      .replaceAll(cleanToken, "[REDACTED]")
+      .slice(0, 400);
+  };
+
+  const branchesPushed: string[] = [];
+  const pushBranch = (branchName: string) => {
+    execFileSync("git", [...authArgs, "push", "-u", "origin", branchName], {
+      cwd: targetDir,
+      encoding: "utf8",
+      timeout: 25_000,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    branchesPushed.push(branchName);
+  };
+
+  try {
+    pushBranch(currentBranch);
+    if (bundle.project.gitWorkflowMode !== "none") {
+      if (currentBranch !== "dev") {
+        runGit(targetDir, ["checkout", "-B", "dev"]);
+        currentBranch = "dev";
+        pushBranch("dev");
+      }
+    }
+  } catch (err) {
+    throw new Error(
+      `Repo lokal & file konteks sudah dibuat di ${targetDir}, tetapi push ke GitHub gagal: ${sanitizeErr(err)}`
+    );
+  }
+
+  return {
+    repo: {
+      fullName,
+      htmlUrl,
+    },
+    targetDir,
+    fileCount: syncRes.fileCount,
+    branchesPushed,
+    activeBranch: currentBranch,
+    localStatus: getLocalGitStatus(targetDir),
   };
 }

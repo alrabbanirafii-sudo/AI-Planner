@@ -65,6 +65,7 @@ export function ProjectGitPanel({
   const [repoName, setRepoName] = useState(defaultRepoSlug(project.title));
   const [repoPrivate, setRepoPrivate] = useState(true);
   const [creatingRepo, setCreatingRepo] = useState(false);
+  const [bootstrapping, setBootstrapping] = useState(false);
   const [repoResult, setRepoResult] = useState<{
     ok: boolean;
     text: string;
@@ -273,6 +274,54 @@ export function ProjectGitPanel({
       });
     } finally {
       setCreatingRepo(false);
+    }
+  };
+
+  const handleBootstrap = async () => {
+    setBootstrapping(true);
+    setRepoResult(null);
+    setPrResult(null);
+    try {
+      const res = await fetch(`/api/projects/${project.id}/github/bootstrap`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: repoName.trim() || undefined,
+          isPrivate: repoPrivate,
+          workspacePath: workspacePath.trim() || undefined,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        repo?: { fullName: string; htmlUrl: string };
+        targetDir?: string;
+        fileCount?: number;
+        branchesPushed?: string[];
+        localStatus?: LocalGitStatusData;
+        project?: PlannerProject;
+        error?: string;
+      };
+      if (!res.ok || !data.repo || !data.project) {
+        const msg = data.error || "Gagal menyiapkan repo & Git lokal.";
+        setRepoResult({ ok: false, text: msg });
+        setPrResult({ ok: false, text: msg });
+        return;
+      }
+      setGithubRepo(data.repo.fullName);
+      setWorkspacePath(data.targetDir || "");
+      if (data.localStatus) {
+        setGitStatus(data.localStatus);
+      }
+      onProjectUpdated(data.project);
+      const branches = data.branchesPushed?.join(" & ") || "main";
+      const okText = `Selesai! ${data.fileCount} file ditulis ke ${data.targetDir}, branch ${branches} sudah di-push ke GitHub.`;
+      setRepoResult({ ok: true, text: okText, url: data.repo.htmlUrl });
+      setPrResult({ ok: true, text: okText, url: data.repo.htmlUrl });
+    } catch {
+      const msg = "Koneksi gagal saat menyiapkan repo & Git lokal.";
+      setRepoResult({ ok: false, text: msg });
+      setPrResult({ ok: false, text: msg });
+    } finally {
+      setBootstrapping(false);
     }
   };
 
@@ -534,9 +583,15 @@ export function ProjectGitPanel({
               </Link>
             </div>
           ) : !project.githubRepo ? (
-            <form onSubmit={(e) => void handleCreateRepo(e)} className="space-y-2.5">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleBootstrap();
+              }}
+              className="space-y-2.5"
+            >
               <p className="text-xs text-[var(--text-secondary)]">
-                Belum ada repo tertaut. Buat repo baru langsung di akun GitHub kamu:
+                1 klik otomatis: buat repo di GitHub, buat folder lokal (default <code>../{repoName || "nama-repo"}</code>), tulis dokumen konteks, <code>git init</code>, lalu push <code>main</code> & <code>dev</code>.
               </p>
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
@@ -557,17 +612,31 @@ export function ProjectGitPanel({
                   <span>Private</span>
                 </label>
               </div>
-              <button
-                type="submit"
-                disabled={creatingRepo}
-                className="min-h-[36px] px-3.5 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 whitespace-nowrap"
-              >
-                {creatingRepo ? "Membuat Repo..." : "Buat Repo di GitHub"}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={bootstrapping || creatingRepo}
+                  className="min-h-[36px] px-3.5 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 whitespace-nowrap"
+                >
+                  {bootstrapping
+                    ? "Menyiapkan Repo & Git..."
+                    : "Buat Repo & Setup Git (1 Klik)"}
+                </button>
+                <button
+                  type="button"
+                  disabled={bootstrapping || creatingRepo}
+                  onClick={(e) =>
+                    void handleCreateRepo(e as unknown as React.FormEvent)
+                  }
+                  className="min-h-[36px] px-3 rounded-md text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-60 whitespace-nowrap"
+                >
+                  {creatingRepo ? "Membuat..." : "Buat Repo Saja"}
+                </button>
+              </div>
               {repoResult && (
                 <p
                   role={repoResult.ok ? "status" : "alert"}
-                  className={`text-[11px] font-medium ${
+                  className={`text-[11px] font-medium break-words ${
                     repoResult.ok
                       ? "text-[var(--success)]"
                       : "text-[var(--danger)]"
@@ -579,16 +648,34 @@ export function ProjectGitPanel({
                       href={repoResult.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="underline text-[var(--accent-text)]"
+                      className="underline text-[var(--accent-text)] whitespace-nowrap"
                     >
-                      Buka Repo
+                      Buka Repo di GitHub
                     </a>
                   )}
                 </p>
               )}
             </form>
           ) : (
-            <form onSubmit={(e) => void handleCreatePr(e)} className="space-y-2.5">
+            <div className="space-y-3">
+              {(!gitStatus?.isGitRepo || !project.workspacePath) && (
+                <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] text-[var(--text-secondary)]">
+                    Folder lokal belum tersambung Git.
+                  </span>
+                  <button
+                    type="button"
+                    disabled={bootstrapping}
+                    onClick={() => void handleBootstrap()}
+                    className="min-h-[30px] px-2.5 rounded text-[11px] font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 whitespace-nowrap"
+                  >
+                    {bootstrapping
+                      ? "Menyiapkan..."
+                      : "Setup Git Lokal & Push Awal"}
+                  </button>
+                </div>
+              )}
+              <form onSubmit={(e) => void handleCreatePr(e)} className="space-y-2.5">
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label
@@ -672,6 +759,7 @@ export function ProjectGitPanel({
                 </p>
               )}
             </form>
+            </div>
           )}
         </div>
       </div>
