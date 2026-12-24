@@ -19,6 +19,7 @@ import { PrdDocumentPane } from "@/components/PrdDocumentPane";
 import { ProgressBanner } from "@/components/ProgressBanner";
 import { ProjectGitPanel } from "@/components/ProjectGitPanel";
 import { TaskBenchmarkPane } from "@/components/TaskBenchmarkPane";
+import { buildAgentKickoffPrompt } from "@/lib/prompt-export";
 import {
   ClientApiError,
   postWithProgress,
@@ -129,20 +130,6 @@ function ProjectWorkspaceContent({
       setLoading(false);
     }
   }, [projectId]);
-
-  const refreshBundleSilent = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/projects/${projectId}`, {
-        cache: "no-store",
-      });
-      if (!res.ok) return;
-      const data = (await res.json()) as ProjectBundleResponse;
-      setBundle(data);
-      await refreshProjects();
-    } catch {
-      // Ignore silent refresh errors
-    }
-  }, [projectId, refreshProjects]);
 
   const runBackgroundTaskEnrichment = useCallback(async () => {
     if (enrichInFlightRef.current) return;
@@ -856,6 +843,17 @@ function ProjectWorkspaceContent({
     latestPrdVersion > 0 &&
     designSpecs[0].prdVersionNumber < latestPrdVersion;
   const doneCount = tasks.filter((t) => t.status === "done").length;
+  const kickoffPrompt = buildAgentKickoffPrompt(
+    project,
+    prdVersions[0],
+    tasks,
+    preferredAgent,
+    {
+      latestFlow: flows[0],
+      latestDesignSpec: designSpecs[0],
+      designs,
+    }
+  );
   const designVersionsQuery = Object.entries(selectedDesignVersions)
     .map(([sId, vNum]) => `${sId}:${vNum}`)
     .join(",");
@@ -933,7 +931,7 @@ function ProjectWorkspaceContent({
                     : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]"
                 }`}
               >
-                Git & GitHub
+                GitHub Kickoff
               </button>
             </div>
           )}
@@ -1059,12 +1057,12 @@ function ProjectWorkspaceContent({
         <ProjectGitPanel
           project={project}
           hasGithubToken={settings.hasGithubToken}
+          kickoffPrompt={kickoffPrompt}
           onProjectUpdated={(nextProject) =>
             setBundle((prev) =>
               prev ? { ...prev, project: nextProject } : prev
             )
           }
-          onTasksSynced={() => void refreshBundleSilent()}
           onClose={() => setGitPanelOpen(false)}
         />
       )}

@@ -43,17 +43,8 @@ function getRateLimitRule(
   if (method === "POST" && pathname === "/api/settings/github-test") {
     return { bucket: "github-test", max: 15, windowMs: 60_000 };
   }
-  if (method === "POST" && /^\/api\/projects\/[^/]+\/git\/sync-docs$/.test(pathname)) {
-    return { bucket: "git-sync", max: 20, windowMs: 60_000 };
-  }
   if (method === "POST" && /^\/api\/projects\/[^/]+\/github\/bootstrap$/.test(pathname)) {
     return { bucket: "github-bootstrap", max: 10, windowMs: 60_000 };
-  }
-  if (method === "POST" && /^\/api\/projects\/[^/]+\/github\/repo$/.test(pathname)) {
-    return { bucket: "github-repo", max: 10, windowMs: 60_000 };
-  }
-  if (method === "POST" && /^\/api\/projects\/[^/]+\/github\/pr$/.test(pathname)) {
-    return { bucket: "github-pr", max: 15, windowMs: 60_000 };
   }
   if (
     method === "GET" &&

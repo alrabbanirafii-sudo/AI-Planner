@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { getDb, getOrCreateSettings } from "@/db";
-import { projects, tasks } from "@/db/schema";
+import { projects } from "@/db/schema";
 import {
   buildAgentKickoffPrompt,
   buildAgentsMd,
@@ -11,17 +11,7 @@ import {
   slugifyFilename,
 } from "@/lib/export-builder";
 import { loadProjectBundle } from "@/lib/project-loader";
-
-export interface LocalGitStatus {
-  configured: boolean;
-  exists: boolean;
-  isGitRepo: boolean;
-  branch: string;
-  dirtyCount: number;
-  lastCommit: string;
-  remoteUrl: string;
-  error?: string;
-}
+import type { GitWorkflowMode } from "@/types/planner";
 
 export interface GithubUserInfo {
   ok: true;
@@ -35,13 +25,6 @@ export interface GithubCreatedRepo {
   htmlUrl: string;
   cloneUrl: string;
   isPrivate: boolean;
-}
-
-export interface GithubCreatedPr {
-  number: number;
-  htmlUrl: string;
-  title: string;
-  state: string;
 }
 
 const GITHUB_API_BASE = "https://api.github.com";
@@ -128,262 +111,6 @@ function runGit(cwd: string, args: string[]): string {
   }).trim();
 }
 
-export function getLocalGitStatus(workspacePath: string): LocalGitStatus {
-  const trimmed = workspacePath.trim();
-  if (!trimmed) {
-    return {
-      configured: false,
-      exists: false,
-      isGitRepo: false,
-      branch: "",
-      dirtyCount: 0,
-      lastCommit: "",
-      remoteUrl: "",
-    };
-  }
-
-  let resolved: string;
-  try {
-    resolved = validateWorkspacePath(trimmed);
-  } catch (err) {
-    return {
-      configured: true,
-      exists: false,
-      isGitRepo: false,
-      branch: "",
-      dirtyCount: 0,
-      lastCommit: "",
-      remoteUrl: "",
-      error: err instanceof Error ? err.message : "Path workspace tidak valid.",
-    };
-  }
-
-  if (!fs.existsSync(/*turbopackIgnore: true*/ resolved)) {
-    return {
-      configured: true,
-      exists: false,
-      isGitRepo: false,
-      branch: "",
-      dirtyCount: 0,
-      lastCommit: "",
-      remoteUrl: "",
-    };
-  }
-
-  try {
-    const stat = fs.statSync(/*turbopackIgnore: true*/ resolved);
-    if (!stat.isDirectory()) {
-      return {
-        configured: true,
-        exists: false,
-        isGitRepo: false,
-        branch: "",
-        dirtyCount: 0,
-        lastCommit: "",
-        remoteUrl: "",
-        error: "Path yang dimasukkan bukan sebuah folder.",
-      };
-    }
-  } catch {
-    return {
-      configured: true,
-      exists: false,
-      isGitRepo: false,
-      branch: "",
-      dirtyCount: 0,
-      lastCommit: "",
-      remoteUrl: "",
-      error: "Folder tidak dapat diakses.",
-    };
-  }
-
-  let isGitRepo = false;
-  try {
-    isGitRepo = runGit(resolved, ["rev-parse", "--is-inside-work-tree"]) === "true";
-  } catch {
-    return {
-      configured: true,
-      exists: true,
-      isGitRepo: false,
-      branch: "",
-      dirtyCount: 0,
-      lastCommit: "",
-      remoteUrl: "",
-    };
-  }
-
-  if (!isGitRepo) {
-    return {
-      configured: true,
-      exists: true,
-      isGitRepo: false,
-      branch: "",
-      dirtyCount: 0,
-      lastCommit: "",
-      remoteUrl: "",
-    };
-  }
-
-  let branch = "";
-  try {
-    branch = runGit(resolved, ["branch", "--show-current"]);
-    if (!branch) {
-      branch = runGit(resolved, ["rev-parse", "--short", "HEAD"]);
-    }
-  } catch {
-    branch = "(belum ada commit)";
-  }
-
-  let dirtyCount = 0;
-  try {
-    const statusOut = runGit(resolved, ["status", "--porcelain"]);
-    dirtyCount = statusOut
-      ? statusOut.split(/\r?\n/).filter((l) => l.trim().length > 0).length
-      : 0;
-  } catch {
-    dirtyCount = 0;
-  }
-
-  let lastCommit = "";
-  try {
-    lastCommit = runGit(resolved, ["log", "-1", "--oneline"]);
-  } catch {
-    lastCommit = "";
-  }
-
-  let remoteUrl = "";
-  try {
-    remoteUrl = runGit(resolved, ["remote", "get-url", "origin"]);
-  } catch {
-    remoteUrl = "";
-  }
-
-  return {
-    configured: true,
-    exists: true,
-    isGitRepo: true,
-    branch,
-    dirtyCount,
-    lastCommit,
-    remoteUrl,
-  };
-}
-
-export function parseTaskStatusesFromMarkdown(
-  markdown: string
-): Map<string, "done" | "failed" | "todo"> {
-  const result = new Map<string, "done" | "failed" | "todo">();
-  const regex = /^(?:#{2,4}\s+|[-*]\s+)\[([xX!\s])\]\s+`?([A-Za-z]+-\d+)`?\b/gm;
-  for (const match of markdown.matchAll(regex)) {
-    const marker = match[1].toLowerCase();
-    const code = match[2].toUpperCase();
-    if (marker === "x") {
-      result.set(code, "done");
-    } else if (marker === "!") {
-      result.set(code, "failed");
-    } else if (!result.has(code)) {
-      result.set(code, "todo");
-    }
-  }
-  return result;
-}
-
-export function syncTaskStatusesFromWorkspace(
-  projectId: string,
-  overridePath?: string
-): {
-  syncedCount: number;
-  totalMatched: number;
-  taskFileFound: boolean;
-} {
-  const db = getDb();
-  const project = db
-    .select()
-    .from(projects)
-    .where(eq(projects.id, projectId))
-    .get();
-  if (!project) {
-    throw new Error("Proyek tidak ditemukan.");
-  }
-
-  const rawPath = (overridePath ?? project.workspacePath ?? "").trim();
-  if (!rawPath) {
-    return { syncedCount: 0, totalMatched: 0, taskFileFound: false };
-  }
-
-  const targetDir = validateWorkspacePath(rawPath);
-  if (!targetDir) {
-    return { syncedCount: 0, totalMatched: 0, taskFileFound: false };
-  }
-
-  const tasksPath = path.join(/*turbopackIgnore: true*/ targetDir, "TASKS.md");
-  if (!fs.existsSync(/*turbopackIgnore: true*/ tasksPath)) {
-    return { syncedCount: 0, totalMatched: 0, taskFileFound: false };
-  }
-
-  const markdown = fs.readFileSync(/*turbopackIgnore: true*/ tasksPath, "utf8");
-  const parsed = parseTaskStatusesFromMarkdown(markdown);
-  if (parsed.size === 0) {
-    return { syncedCount: 0, totalMatched: 0, taskFileFound: true };
-  }
-
-  const projectTasks = db
-    .select()
-    .from(tasks)
-    .where(eq(tasks.projectId, projectId))
-    .all();
-
-  const now = Date.now();
-  let totalMatched = 0;
-  let syncedCount = 0;
-
-  for (const task of projectTasks) {
-    const fileStatus = parsed.get(task.code.toUpperCase());
-    if (!fileStatus) continue;
-    totalMatched += 1;
-
-    if (fileStatus === "done" && task.status !== "done") {
-      db.update(tasks)
-        .set({ status: "done", updatedAt: now })
-        .where(and(eq(tasks.id, task.id), eq(tasks.projectId, projectId)))
-        .run();
-      syncedCount += 1;
-    } else if (
-      fileStatus === "failed" &&
-      (task.status === "todo" || task.status === "in_progress")
-    ) {
-      db.update(tasks)
-        .set({ status: "failed", updatedAt: now })
-        .where(and(eq(tasks.id, task.id), eq(tasks.projectId, projectId)))
-        .run();
-      syncedCount += 1;
-    }
-  }
-
-  if (syncedCount > 0) {
-    const refreshedTasks = db
-      .select({ status: tasks.status })
-      .from(tasks)
-      .where(eq(tasks.projectId, projectId))
-      .all();
-    const allDone =
-      refreshedTasks.length > 0 &&
-      refreshedTasks.every((t) => t.status === "done");
-
-    db.update(projects)
-      .set({
-        ...(allDone && project.status !== "completed"
-          ? { status: "completed" }
-          : {}),
-        updatedAt: now,
-      })
-      .where(eq(projects.id, projectId))
-      .run();
-  }
-
-  return { syncedCount, totalMatched, taskFileFound: true };
-}
-
 export function syncProjectDocsToWorkspace(
   projectId: string,
   overridePath?: string
@@ -392,33 +119,19 @@ export function syncProjectDocsToWorkspace(
   targetDir: string;
   fileCount: number;
   files: string[];
-  pulledTaskUpdates: number;
 } {
-  let pulledTaskUpdates = 0;
-  const initialBundle = loadProjectBundle(projectId);
-  if (!initialBundle) {
+  const bundle = loadProjectBundle(projectId);
+  if (!bundle) {
     throw new Error("Proyek tidak ditemukan.");
   }
 
-  const rawPath = overridePath ?? initialBundle.project.workspacePath;
+  const rawPath = overridePath ?? bundle.project.workspacePath;
   const targetDir = validateWorkspacePath(rawPath);
   if (!targetDir) {
     throw new Error(
       "Folder proyek lokal belum diatur. Isi path folder proyek terlebih dahulu."
     );
   }
-
-  try {
-    const pulled = syncTaskStatusesFromWorkspace(projectId, targetDir);
-    pulledTaskUpdates = pulled.syncedCount;
-  } catch {
-    pulledTaskUpdates = 0;
-  }
-
-  const bundle =
-    pulledTaskUpdates > 0
-      ? loadProjectBundle(projectId) || initialBundle
-      : initialBundle;
 
   const settingsRow = getOrCreateSettings();
   const preferredAgent = settingsRow.preferredAgent || "Antigravity";
@@ -515,7 +228,6 @@ export function syncProjectDocsToWorkspace(
     targetDir,
     fileCount: writtenFiles.length,
     files: writtenFiles,
-    pulledTaskUpdates,
   };
 }
 
@@ -628,71 +340,6 @@ export async function createGithubRepo(params: {
   };
 }
 
-export async function listGithubBranches(params: {
-  token: string;
-  repo: string;
-}): Promise<string[]> {
-  const normalized = normalizeGithubRepo(params.repo);
-  if (!normalized) return [];
-  const [owner, name] = normalized.split("/");
-
-  const data = await githubRequest<Array<{ name: string }>>(
-    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/branches?per_page=30`,
-    params.token
-  );
-  return Array.isArray(data) ? data.map((b) => b.name).filter(Boolean) : [];
-}
-
-export async function createGithubPullRequest(params: {
-  token: string;
-  repo: string;
-  title: string;
-  body: string;
-  head: string;
-  base: string;
-}): Promise<GithubCreatedPr> {
-  const normalized = normalizeGithubRepo(params.repo);
-  if (!normalized) {
-    throw new Error("Repo GitHub belum ditautkan pada proyek ini.");
-  }
-  const [owner, name] = normalized.split("/");
-
-  const head = params.head.trim();
-  const base = params.base.trim();
-  if (!head || !base) {
-    throw new Error("Branch asal (head) dan branch tujuan (base) wajib diisi.");
-  }
-  if (head === base) {
-    throw new Error("Branch asal dan branch tujuan tidak boleh sama.");
-  }
-
-  const pr = await githubRequest<{
-    number: number;
-    html_url: string;
-    title: string;
-    state: string;
-  }>(
-    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls`,
-    params.token,
-    {
-      method: "POST",
-      body: JSON.stringify({
-        title: params.title.trim().slice(0, 200),
-        body: params.body.trim().slice(0, 60_000),
-        head,
-        base,
-      }),
-    }
-  );
-
-  return {
-    number: pr.number,
-    htmlUrl: pr.html_url,
-    title: pr.title,
-    state: pr.state,
-  };
-}
-
 export interface BootstrapGitRepoResult {
   repo: {
     fullName: string;
@@ -702,7 +349,6 @@ export interface BootstrapGitRepoResult {
   fileCount: number;
   branchesPushed: string[];
   activeBranch: string;
-  localStatus: LocalGitStatus;
 }
 
 const DEFAULT_GITIGNORE = [
@@ -727,6 +373,7 @@ export async function bootstrapProjectGitRepo(params: {
   description?: string;
   isPrivate?: boolean;
   workspacePath?: string;
+  gitWorkflowMode?: GitWorkflowMode;
 }): Promise<BootstrapGitRepoResult> {
   const bundle = loadProjectBundle(params.projectId);
   if (!bundle) {
@@ -770,11 +417,15 @@ export async function bootstrapProjectGitRepo(params: {
     throw new Error("Path folder proyek lokal tidak valid.");
   }
 
+  const effectiveWorkflowMode: GitWorkflowMode =
+    params.gitWorkflowMode || bundle.project.gitWorkflowMode || "solo_dev";
+
   const db = getDb();
   db.update(projects)
     .set({
       githubRepo: fullName,
       workspacePath: targetDir,
+      gitWorkflowMode: effectiveWorkflowMode,
       updatedAt: Date.now(),
     })
     .where(eq(projects.id, params.projectId))
@@ -877,7 +528,7 @@ export async function bootstrapProjectGitRepo(params: {
 
   try {
     pushBranch(currentBranch);
-    if (bundle.project.gitWorkflowMode !== "none") {
+    if (effectiveWorkflowMode !== "none") {
       if (currentBranch !== "dev") {
         runGit(targetDir, ["checkout", "-B", "dev"]);
         currentBranch = "dev";
@@ -899,6 +550,5 @@ export async function bootstrapProjectGitRepo(params: {
     fileCount: syncRes.fileCount,
     branchesPushed,
     activeBranch: currentBranch,
-    localStatus: getLocalGitStatus(targetDir),
   };
 }

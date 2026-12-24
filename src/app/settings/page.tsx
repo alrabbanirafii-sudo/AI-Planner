@@ -732,10 +732,10 @@ function GithubIntegrationCard({
             id="github-section-title"
             className="text-sm font-semibold text-[var(--text-primary)]"
           >
-            Integrasi GitHub (Solo Repo & Pull Request)
+            Integrasi GitHub (Kickoff 1 Klik)
           </h2>
           <p className="text-xs text-[var(--text-secondary)]">
-            Simpan Fine-Grained Personal Access Token secara terenkripsi di SQLite lokal agar kamu bisa membuat repo baru & Pull Request langsung dari halaman proyek.
+            Simpan Personal Access Token secara terenkripsi di SQLite lokal agar kamu bisa membuat repo GitHub, folder proyek lokal, dan push awal (main & dev) dalam 1 klik langsung dari halaman proyek.
           </p>
         </div>
         {settings?.hasGithubToken && (
@@ -763,7 +763,7 @@ function GithubIntegrationCard({
             className="w-full min-h-[42px] px-3 rounded-md text-xs font-mono bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[var(--border-strong)] text-[var(--text-primary)]"
           />
           <p className="text-[11px] text-[var(--text-muted)]">
-            Untuk Fine-Grained PAT, beri akses repository: <strong>Contents</strong>, <strong>Pull requests</strong>, dan <strong>Administration</strong> (Read & write) atau classic scope <code>repo</code>. Token tidak pernah dikirim ke client, MCP, atau ZIP export.
+            Gunakan Classic PAT dengan scope <code>repo</code> (paling mudah), atau Fine-Grained PAT dengan akses <strong>Contents</strong> & <strong>Administration</strong> (Read & write). Token tidak pernah dikirim ke client, MCP, atau ZIP export.
           </p>
         </div>
 

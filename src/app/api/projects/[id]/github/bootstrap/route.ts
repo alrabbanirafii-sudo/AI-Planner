@@ -7,6 +7,13 @@ import {
   resolveActiveGithubToken,
 } from "@/lib/git-github";
 import { serializeProject } from "@/lib/serializers";
+import type { GitWorkflowMode } from "@/types/planner";
+
+const VALID_GIT_MODES = new Set<GitWorkflowMode>([
+  "none",
+  "solo_dev",
+  "feature_branch",
+]);
 
 export async function POST(
   request: Request,
@@ -19,6 +26,7 @@ export async function POST(
       description?: string;
       isPrivate?: boolean;
       workspacePath?: string;
+      gitWorkflowMode?: string;
     };
 
     const token = resolveActiveGithubToken();
@@ -32,6 +40,12 @@ export async function POST(
       );
     }
 
+    const gitWorkflowMode =
+      typeof body.gitWorkflowMode === "string" &&
+      VALID_GIT_MODES.has(body.gitWorkflowMode as GitWorkflowMode)
+        ? (body.gitWorkflowMode as GitWorkflowMode)
+        : undefined;
+
     const result = await bootstrapProjectGitRepo({
       projectId: id,
       token,
@@ -41,6 +55,7 @@ export async function POST(
       isPrivate: body.isPrivate !== false,
       workspacePath:
         typeof body.workspacePath === "string" ? body.workspacePath : undefined,
+      gitWorkflowMode,
     });
 
     const db = getDb();
