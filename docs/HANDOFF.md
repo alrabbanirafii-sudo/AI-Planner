@@ -92,10 +92,9 @@ Tabel didefinisikan di `src/db/schema.ts` dan dibuat/dimigrasi otomatis oleh `en
 
 ---
 
-## 3. Catatan Status Rilis (`v2.1`)
+## 3. Catatan Status Rilis (`v2.2`)
 
-- Branch **`main`** sudah memuat seluruh implementasi lengkap **Fase 1-3 + Engine Upgrade + Security Hardening + Fase 4A (Context Layer: App Flow & `DESIGN.md`) + Fase 4B (`ai-planner-mcp`) + Fase 4C (Blueprints & `.blueprint.json` Export/Import) + Fase 4D (Agent-Driven UX Brief & Two-Way `DESIGN.md`) + Fase 5 (GitHub Kickoff 1 Klik & Kartu Siap Ngoding)**.
-- **Fase 6 (Provider Antigravity CLI `agy` untuk personal use)** aktif diuji pada branch `dev` sebelum digabung ke `main`.
+- Branch **`main`** sudah memuat seluruh implementasi lengkap **Fase 1-3 + Engine Upgrade + Security Hardening + Fase 4A (Context Layer: App Flow & `DESIGN.md`) + Fase 4B (`ai-planner-mcp`) + Fase 4C (Blueprints & `.blueprint.json` Export/Import) + Fase 4D (Agent-Driven UX Brief & Two-Way `DESIGN.md`) + Fase 5 (GitHub Kickoff 1 Klik & Kartu Siap Ngoding) + Fase 6 (Antigravity CLI `agy` dengan `auto` Gemini Helium/Neon Low, `auto-claude`, & Orchestrator) + Fase 7 (1-Klik Siapkan Semua Paket Konteks ke GitHub Kickoff, fix glitch Mermaid, & aturan auto-push `dev`/`feat/*`)**.
 - Tidak ada script migrasi terpisah yang wajib dijalankan manual: `getDb()` memanggil `ensureSchema()` otomatis pada akses pertama dan membuat/memigrasi `./data/ai-planner.db`.
 - Untuk menguji fitur UI tanpa menghabiskan kuota API key, aktifkan **Mode Template** di halaman `/settings`.
 
