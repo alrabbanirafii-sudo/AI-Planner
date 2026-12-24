@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppLink } from "@/components/AppLink";
 import { useAppShell } from "@/components/AppShell";
@@ -36,6 +36,15 @@ export default function HomePage() {
 
   const [homeTab, setHomeTab] = useState<"plan" | "design">("plan");
   const [idea, setIdea] = useState("");
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const maxHeight = Math.round(window.innerHeight * 0.52);
+    el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`;
+  }, [idea, homeTab]);
   const [planMode, setPlanMode] = useState<"clarify" | "direct">("clarify");
   const [device, setDevice] = useState<DesignDevice>("mobile");
   const [stylePreset, setStylePreset] = useState<DesignStylePreset>("auto");
@@ -116,7 +125,7 @@ export default function HomePage() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-16 space-y-12">
+    <div className="max-w-5xl mx-auto px-4 sm:px-8 py-8 sm:py-12 space-y-10">
       {/* Main Idea Composer */}
       <section aria-labelledby="composer-heading" className="space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
@@ -171,7 +180,7 @@ export default function HomePage() {
 
         <form
           onSubmit={handleFormSubmit}
-          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3.5 shadow-sm"
+          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 space-y-4 shadow-sm"
         >
           <div>
             <label
@@ -181,17 +190,25 @@ export default function HomePage() {
               {homeTab === "plan" ? "Ide aplikasi" : "Deskripsi tampilan UI"}
             </label>
             <textarea
+              ref={textareaRef}
               id="idea-input"
-              rows={4}
+              rows={7}
               value={idea}
               onChange={(e) => setIdea(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !submitting) {
+                  e.preventDefault();
+                  void submitPrompt(false);
+                }
+              }}
               disabled={submitting}
+              spellCheck={false}
               placeholder={
                 homeTab === "plan"
                   ? "Ceritakan ide aplikasimu..."
                   : "Ceritakan aplikasi atau layar yang mau dibuat prototipe UI-nya..."
               }
-              className="w-full p-3 rounded-md text-sm sm:text-base bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[var(--border-strong)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] resize-y min-h-[112px]"
+              className="w-full p-3.5 sm:p-4 rounded-md text-sm sm:text-base leading-relaxed bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[var(--border-strong)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] resize-y overflow-y-auto min-h-[168px] sm:min-h-[200px] max-h-[52vh]"
             />
           </div>
 
