@@ -65,6 +65,7 @@ function Open-AppWindow {
   $args = @(
     "--user-data-dir=`"$ProfileDir`"",
     "--app=$Url",
+    "--disable-features=Translate",
     "--no-first-run",
     "--no-default-browser-check",
     "--window-size=1360,860"

@@ -46,10 +46,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="id"
       data-theme="dark"
+      translate="no"
       suppressHydrationWarning
       className={`${plusJakarta.variable} ${ibmPlexMono.variable} h-full`}
     >
       <head>
+        <meta name="google" content="notranslate" />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="min-h-full">

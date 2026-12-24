@@ -7,8 +7,8 @@ import React, {
   useRef,
   useState,
 } from "react";
-import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { AppLink } from "@/components/AppLink";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useAppShell } from "@/components/AppShell";
@@ -1432,12 +1432,12 @@ function ProjectWorkspaceContent({
           <span className="text-[var(--success)] font-medium">
             Proyek berhasil disimpan ke Template Saya.
           </span>
-          <Link
+          <AppLink
             href={`/templates/${savedTemplateSlug}`}
             className="font-semibold text-[var(--text-primary)] underline"
           >
             Lihat Template
-          </Link>
+          </AppLink>
         </div>
       )}
 
@@ -1474,12 +1474,12 @@ function ProjectWorkspaceContent({
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {needsSimulationFallback && (
               <>
-                <Link
+                <AppLink
                   href="/settings"
                   className="inline-flex items-center min-h-[38px] px-3 rounded-md text-xs font-semibold bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)]"
                 >
                   Atur API Key
-                </Link>
+                </AppLink>
                 <button
                   type="button"
                   onClick={needsSimulationFallback}

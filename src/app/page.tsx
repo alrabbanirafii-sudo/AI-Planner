@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { AppLink } from "@/components/AppLink";
 import { useAppShell } from "@/components/AppShell";
 import { ProgressBanner } from "@/components/ProgressBanner";
 import {
@@ -322,12 +322,12 @@ export default function HomePage() {
               <p className="text-[var(--danger)] font-medium">{error}</p>
               {needsApiKeyPrompt && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <Link
+                  <AppLink
                     href="/settings"
                     className="inline-flex items-center min-h-[36px] px-3 rounded-md font-semibold bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)]"
                   >
                     Atur Settings
-                  </Link>
+                  </AppLink>
                   <button
                     type="button"
                     disabled={submitting}
@@ -395,10 +395,10 @@ export default function HomePage() {
                     ? `/projects/${proj.id}?tab=design`
                     : `/projects/${proj.id}`;
                 return (
-                  <Link
+                  <AppLink
                     key={proj.id}
                     href={href}
-                    className="block rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 hover:border-[var(--border-strong)] transition-colors space-y-2"
+                    className="block w-full text-left rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 hover:border-[var(--border-strong)] transition-colors space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-sm font-semibold text-[var(--text-primary)] truncate">
@@ -421,7 +421,7 @@ export default function HomePage() {
                         {new Date(proj.updatedAt).toLocaleDateString("id-ID")}
                       </span>
                     </div>
-                  </Link>
+                  </AppLink>
                 );
               })}
             </div>

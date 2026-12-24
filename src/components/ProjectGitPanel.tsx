@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
+import { AppLink } from "@/components/AppLink";
 import { CopyButton } from "@/components/CopyButton";
 import type { GitWorkflowMode, PlannerProject } from "@/types/planner";
 
@@ -242,12 +242,12 @@ export function ProjectGitPanel({
                 >
                   {savingMode ? "Menyimpan..." : "Simpan Pola Branching"}
                 </button>
-                <Link
+                <AppLink
                   href="/settings"
                   className="inline-flex items-center min-h-[36px] px-3.5 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] whitespace-nowrap"
                 >
                   Buka Settings GitHub
-                </Link>
+                </AppLink>
               </div>
             </div>
           ) : (
