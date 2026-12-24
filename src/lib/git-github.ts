@@ -352,6 +352,19 @@ export async function testGithubToken(token: string): Promise<GithubUserInfo> {
   };
 }
 
+export function sanitizeGithubDescription(
+  raw?: string
+): string | undefined {
+  if (!raw) return undefined;
+  const cleaned = raw
+    .replace(/[\u0000-\u001F\u007F]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 350)
+    .trim();
+  return cleaned || undefined;
+}
+
 export async function createGithubRepo(params: {
   token: string;
   name: string;
@@ -374,7 +387,7 @@ export async function createGithubRepo(params: {
     method: "POST",
     body: JSON.stringify({
       name: cleanName,
-      description: params.description?.trim().slice(0, 350) || undefined,
+      description: sanitizeGithubDescription(params.description),
       private: params.isPrivate,
       auto_init: false,
     }),
@@ -496,8 +509,9 @@ export async function bootstrapProjectGitRepo(params: {
     const created = await createGithubRepo({
       token: cleanToken,
       name: candidateRepoName,
-      description:
-        params.description?.trim() || bundle.project.idea.slice(0, 200),
+      description: sanitizeGithubDescription(
+        params.description?.trim() || bundle.project.idea
+      ),
       isPrivate: params.isPrivate !== false,
     });
     fullName = created.fullName;
