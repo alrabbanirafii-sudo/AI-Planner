@@ -357,7 +357,13 @@ function SettingsForm({
           {provider === "antigravity_cli" &&
             model.trim().toLowerCase() === "auto" && (
               <p className="text-[11px] text-[var(--text-secondary)] pt-1">
-                Mode Auto aktif: Q&A/tes ringan -&gt; Gemini Hydrogen, UX Brief/Task -&gt; Gemini Neon Medium, arsitektur PRD/Flow kompleks -&gt; Gemini Neon High.
+                Mode Auto (Gemini Cepat) aktif: Q&A/tes ringan -&gt; Gemini Helium Low, UX Brief/Task -&gt; Gemini Helium Medium, PRD/Flow kompleks -&gt; Gemini Neon Low.
+              </p>
+            )}
+          {provider === "antigravity_cli" &&
+            model.trim().toLowerCase() === "auto-claude" && (
+              <p className="text-[11px] text-[var(--text-secondary)] pt-1">
+                Mode Auto Claude aktif: memakai pool kuota Claude & GPT terpisah (0% mengurangi kuota Gemini). Ringan/Task -&gt; Claude Sonnet 5.5 Low, PRD/Flow kompleks -&gt; Claude Sonnet 5.5 Medium.
               </p>
             )}
           {provider === "antigravity_cli" &&

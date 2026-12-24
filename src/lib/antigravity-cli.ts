@@ -343,12 +343,14 @@ function mapAgyFailure(
   );
 }
 
-export function resolveAgyAutoModel(params: {
+type AgyPromptTier = "ping" | "light" | "medium" | "heavy";
+
+function classifyAgyPromptTier(params: {
   thinkingLevel?: string;
   systemPrompt: string;
   userPrompt: string;
   maxTokens?: number;
-}): string {
+}): AgyPromptTier {
   const combined = `${params.systemPrompt}\n${params.userPrompt}`;
   const totalLen = combined.length;
 
@@ -357,7 +359,7 @@ export function resolveAgyAutoModel(params: {
     totalLen < 700 &&
     (params.thinkingLevel === "low" || params.thinkingLevel === "minimal")
   ) {
-    return "gemini-4-hydrogen-low";
+    return "ping";
   }
 
   // Rule 2: Heavy architecture / complex domain projects
@@ -374,7 +376,7 @@ export function resolveAgyAutoModel(params: {
     params.thinkingLevel === "high" ||
     (isArchitecturePrompt && (totalLen > 2400 || hasComplexDomain))
   ) {
-    return "gemini-4-neon-high";
+    return "heavy";
   }
 
   // Rule 3: Medium planning (standard PRD, UX Brief DESIGN.md, Tasks, HTML Design)
@@ -385,11 +387,34 @@ export function resolveAgyAutoModel(params: {
     /\b(design\.md|ux\s*&\s*ui\s*brief|task benchmark)\b/i.test(combined) ||
     /<<<html|<<<prompt:/i.test(combined)
   ) {
-    return "gemini-4-neon-medium";
+    return "medium";
   }
 
   // Rule 4: Light Q&A / clarifying / chat
-  return "gemini-4-hydrogen-medium";
+  return "light";
+}
+
+export function resolveAgyAutoModel(params: {
+  thinkingLevel?: string;
+  systemPrompt: string;
+  userPrompt: string;
+  maxTokens?: number;
+}): string {
+  const tier = classifyAgyPromptTier(params);
+  if (tier === "heavy") return "gemini-4-neon-low";
+  if (tier === "medium") return "gemini-helium-medium";
+  return "gemini-helium-low";
+}
+
+export function resolveAgyAutoClaudeModel(params: {
+  thinkingLevel?: string;
+  systemPrompt: string;
+  userPrompt: string;
+  maxTokens?: number;
+}): string {
+  const tier = classifyAgyPromptTier(params);
+  if (tier === "heavy") return "claude-sonnet-5-5-medium";
+  return "claude-sonnet-5-5-low";
 }
 
 export async function callAntigravityCli(params: {
@@ -418,9 +443,17 @@ export async function callAntigravityCli(params: {
     );
   }
 
+  const normalizedModel = params.model.trim().toLowerCase();
   const effectiveModel =
-    params.model.trim().toLowerCase() === "auto"
+    normalizedModel === "auto"
       ? resolveAgyAutoModel({
+          thinkingLevel: params.thinkingLevel,
+          systemPrompt: params.systemPrompt,
+          userPrompt: params.userPrompt,
+          maxTokens: params.maxTokens,
+        })
+      : normalizedModel === "auto-claude"
+      ? resolveAgyAutoClaudeModel({
           thinkingLevel: params.thinkingLevel,
           systemPrompt: params.systemPrompt,
           userPrompt: params.userPrompt,
