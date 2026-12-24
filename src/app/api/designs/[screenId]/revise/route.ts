@@ -30,7 +30,7 @@ export async function POST(
     useSimulation?: boolean;
   };
 
-  return createSseOrJsonResponse(request, async (report) => {
+  return createSseOrJsonResponse(request, async (report, signal) => {
     const instruction = body.instruction?.trim() || "";
     if (!instruction) {
       throw new ApiActionError(
@@ -116,6 +116,7 @@ export async function POST(
           reportProgress: report,
           stepStart: 1,
           totalSteps: 2,
+          signal,
         });
 
     const versionNumber = appendDesignVersion({

@@ -24,7 +24,7 @@ export function slugifyFilename(name: string): string {
   return slug || "ai-planner-project";
 }
 
-function buildTaskContextNote(
+export function buildTaskContextNote(
   task: PlannerTask,
   contextExtras?: ExportContextExtras & { selectedDesignVersions?: Record<string, number> }
 ): string {

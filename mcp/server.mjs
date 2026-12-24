@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
@@ -158,29 +159,29 @@ function syncProjectProgressStatus(db, projectId) {
 
 function buildAgentsMdContent({ project, latestPrd, latestFlow, latestDesignSpec, screens }) {
   const contextFiles = [
-    `- \`PRD.md\` — Spesifikasi produk, kebutuhan, alur, skema data, dan batasan v1${
+    `- \`PRD.md\`: Spesifikasi produk, kebutuhan, alur, skema data, dan batasan v1${
       latestPrd ? ` (Versi ${latestPrd.version_number})` : ""
     }.`,
   ];
   if (latestFlow) {
     contextFiles.push(
-      `- \`FLOW.md\` — Diagram Mermaid User Flow, Database ERD, dan Peta Rute (v${latestFlow.version_number}).`
+      `- \`FLOW.md\`: Diagram Mermaid User Flow, Database ERD, dan Peta Rute (v${latestFlow.version_number}).`
     );
   }
   if (latestDesignSpec) {
     contextFiles.push(
-      `- \`DESIGN.md\` — UX & UI Brief (karakter produk, inventaris layar, state matrix, dan delegasi visual) atau Design System final buatan agent (v${latestDesignSpec.version_number}).`
+      `- \`DESIGN.md\`: UX & UI Brief (karakter produk, inventaris layar, state matrix, dan delegasi visual) atau Design System final buatan agent (v${latestDesignSpec.version_number}).`
     );
   }
   if (screens.length > 0) {
     contextFiles.push(
-      `- \`designs/*.html\` — Referensi prototipe HTML interaktif (${screens
+      `- \`designs/*.html\`: Referensi prototipe HTML interaktif (${screens
         .map((s) => s.name)
         .join(", ")}).`
     );
   }
   contextFiles.push(
-    "- `TASKS.md` & `prompts/*.md` — Daftar task bertahap beserta kriteria selesai."
+    "- `TASKS.md` & `prompts/*.md`: Daftar task bertahap beserta kriteria selesai."
   );
 
   const gitMode = project.git_workflow_mode || "solo_dev";
@@ -407,24 +408,36 @@ server.registerTool(
             p.idea.toLowerCase().includes(q)
         );
 
+      const countByProject = (sqlStr) => {
+        const map = new Map();
+        for (const r of db.prepare(sqlStr).all()) {
+          map.set(r.project_id, r.c || 0);
+        }
+        return map;
+      };
+      const prdMap = countByProject(
+        "SELECT project_id, count(*) as c FROM prd_versions GROUP BY project_id"
+      );
+      const flowMap = countByProject(
+        "SELECT project_id, count(*) as c FROM project_flows GROUP BY project_id"
+      );
+      const specMap = countByProject(
+        "SELECT project_id, count(*) as c FROM design_specs GROUP BY project_id"
+      );
+      const screenMap = countByProject(
+        "SELECT project_id, count(*) as c FROM design_screens GROUP BY project_id"
+      );
+      const taskMap = new Map();
+      for (const r of db
+        .prepare(
+          "SELECT project_id, count(*) as total, coalesce(sum(case when status = 'done' then 1 else 0 end), 0) as done FROM tasks GROUP BY project_id"
+        )
+        .all()) {
+        taskMap.set(r.project_id, { total: r.total || 0, done: r.done || 0 });
+      }
+
       const list = rows.map((p) => {
-        const prdCount = db
-          .prepare("SELECT count(*) as c FROM prd_versions WHERE project_id = ?")
-          .get(p.id).c;
-        const flowCount = db
-          .prepare("SELECT count(*) as c FROM project_flows WHERE project_id = ?")
-          .get(p.id).c;
-        const specCount = db
-          .prepare("SELECT count(*) as c FROM design_specs WHERE project_id = ?")
-          .get(p.id).c;
-        const screenCount = db
-          .prepare("SELECT count(*) as c FROM design_screens WHERE project_id = ?")
-          .get(p.id).c;
-        const taskStats = db
-          .prepare(
-            "SELECT count(*) as total, sum(case when status = 'done' then 1 else 0 end) as done FROM tasks WHERE project_id = ?"
-          )
-          .get(p.id);
+        const taskStats = taskMap.get(p.id) || { total: 0, done: 0 };
 
         return {
           id: p.id,
@@ -433,12 +446,12 @@ server.registerTool(
           techStackSummary: p.tech_stack_summary,
           recommendedTarget: p.recommended_target,
           counts: {
-            prdVersions: prdCount,
-            flows: flowCount,
-            designSpecs: specCount,
-            designScreens: screenCount,
-            totalTasks: taskStats.total || 0,
-            doneTasks: taskStats.done || 0,
+            prdVersions: prdMap.get(p.id) || 0,
+            flows: flowMap.get(p.id) || 0,
+            designSpecs: specMap.get(p.id) || 0,
+            designScreens: screenMap.get(p.id) || 0,
+            totalTasks: taskStats.total,
+            doneTasks: taskStats.done,
           },
           updatedAt: p.updated_at,
         };
@@ -797,15 +810,46 @@ server.registerTool(
     },
   },
   async ({ project, targetDir }) => {
-    const resolvedDir = path.resolve(targetDir);
-    const forbiddenDataDir = path.resolve(REPO_ROOT, "data");
+    const trimmedTarget = String(targetDir || "").trim();
+    if (!trimmedTarget || !path.isAbsolute(trimmedTarget)) {
+      return errorResult(
+        `Folder target "${trimmedTarget}" harus berupa path absolut.`
+      );
+    }
+
+    const normPath = (p) => {
+      const r = path.resolve(p);
+      return process.platform === "win32" ? r.toLowerCase() : r;
+    };
+    const isSameOrInside = (target, base) => {
+      const nt = normPath(target);
+      const nb = normPath(base);
+      return nt === nb || nt.startsWith(`${nb}${path.sep}`);
+    };
+
+    const resolvedDir = path.resolve(trimmedTarget);
+    const normResolved = normPath(resolvedDir);
+    const normRoot = normPath(path.parse(resolvedDir).root);
+    const homeDir = path.resolve(os.homedir());
+    const systemDirs =
+      process.platform === "win32"
+        ? [
+            process.env.WINDIR || "C:\\Windows",
+            process.env.ProgramFiles,
+            process.env["ProgramFiles(x86)"],
+            process.env.ProgramData,
+          ].filter(Boolean)
+        : ["/etc", "/usr", "/bin", "/sbin", "/System"];
+
     if (
-      resolvedDir === forbiddenDataDir ||
-      resolvedDir.startsWith(`${forbiddenDataDir}${path.sep}`) ||
-      resolvedDir.split(path.sep).includes(".git")
+      normResolved === normRoot ||
+      normResolved === normPath(homeDir) ||
+      isSameOrInside(resolvedDir, REPO_ROOT) ||
+      systemDirs.some((d) => isSameOrInside(resolvedDir, d)) ||
+      resolvedDir.split(path.sep).some((s) => s.toLowerCase() === ".git")
     ) {
       return errorResult(
-        `Folder target "${resolvedDir}" tidak diizinkan (menulis ke .git atau data internal AI-Planner dilarang).`
+        `Folder target "${resolvedDir}" tidak diizinkan (menulis ke root drive, home dir, direktori sistem, .git, atau repo/data internal AI-Planner dilarang).`
       );
     }
 

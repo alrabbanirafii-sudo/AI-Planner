@@ -20,7 +20,7 @@ export async function POST(
     useSimulation?: boolean;
   };
 
-  return createSseOrJsonResponse(request, async (report) => {
+  return createSseOrJsonResponse(request, async (report, signal) => {
     const db = getDb();
     const project = db
       .select()
@@ -63,6 +63,7 @@ export async function POST(
           prdMarkdown: latestPrd.markdown,
           preferredAgent,
           reportProgress: report,
+          signal,
         });
 
     report({

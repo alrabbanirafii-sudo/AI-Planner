@@ -118,12 +118,18 @@ export async function createSseOrJsonResponse<T>(
   }
 
   const encoder = new TextEncoder();
+  const abortController = new AbortController();
+  let closed = request.signal.aborted;
+  if (request.signal.aborted) {
+    abortController.abort();
+  }
+  const onAbort = () => {
+    closed = true;
+    abortController.abort();
+  };
+
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      let closed = request.signal.aborted;
-      const onAbort = () => {
-        closed = true;
-      };
       request.signal.addEventListener("abort", onAbort, { once: true });
 
       const sendEvent = (data: unknown) => {
@@ -134,6 +140,7 @@ export async function createSseOrJsonResponse<T>(
           );
         } catch {
           closed = true;
+          abortController.abort();
         }
       };
 
@@ -142,7 +149,7 @@ export async function createSseOrJsonResponse<T>(
       };
 
       try {
-        const payload = await handler(report, request.signal);
+        const payload = await handler(report, abortController.signal);
         sendEvent({ type: "done", payload });
       } catch (err) {
         const { status, body } = serializeRouteError(err);
@@ -162,6 +169,11 @@ export async function createSseOrJsonResponse<T>(
           }
         }
       }
+    },
+    cancel() {
+      closed = true;
+      request.signal.removeEventListener("abort", onAbort);
+      abortController.abort();
     },
   });
 

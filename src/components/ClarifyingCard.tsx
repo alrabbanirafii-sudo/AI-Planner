@@ -117,7 +117,7 @@ export function ClarifyingCard({
   };
 
   return (
-    <div className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 space-y-3.5">
+    <div className="mt-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 space-y-2.5">
       {/* Stepper Header */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
@@ -135,7 +135,7 @@ export function ClarifyingCard({
       </div>
 
       {/* Question & Options */}
-      <fieldset className="space-y-2.5">
+      <fieldset className="space-y-2">
         <legend className="text-sm font-semibold text-[var(--text-primary)] leading-snug">
           {currentQ.question}
         </legend>
@@ -150,7 +150,7 @@ export function ClarifyingCard({
                 disabled={disabled}
                 onClick={() => toggleOption(currentQ, opt.label)}
                 aria-pressed={active}
-                className={`w-full text-left px-3 py-2 min-h-[40px] rounded-md border transition-colors flex items-start gap-2.5 ${
+                className={`w-full text-left px-3 py-1.5 min-h-[38px] rounded-md border transition-colors flex items-start gap-2.5 ${
                   active
                     ? "border-[var(--accent-text)] bg-[var(--accent-soft)] text-[var(--text-primary)]"
                     : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"

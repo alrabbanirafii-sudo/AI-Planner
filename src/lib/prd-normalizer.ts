@@ -27,14 +27,33 @@ export function normalizePrdSections(
   rawSections: Partial<PrdSection>[] | undefined
 ): PrdSection[] {
   const incoming = Array.isArray(rawSections) ? rawSections : [];
+  const matchesCanonical = (
+    sec: Partial<PrdSection> | undefined,
+    canonical: { slug: string; title: string }
+  ) =>
+    Boolean(
+      sec &&
+        (sec.slug?.toLowerCase() === canonical.slug ||
+          sec.title?.toLowerCase() === canonical.title.toLowerCase())
+    );
+
+  const usedIndices = new Set<number>();
 
   return CANONICAL_SECTIONS.map((canonical, idx) => {
-    const matched =
-      incoming.find(
-        (s) =>
-          s.slug?.toLowerCase() === canonical.slug ||
-          s.title?.toLowerCase() === canonical.title.toLowerCase()
-      ) || incoming[idx];
+    const matchedIdx = incoming.findIndex((s) => matchesCanonical(s, canonical));
+    let matched: Partial<PrdSection> | undefined;
+
+    if (matchedIdx !== -1) {
+      matched = incoming[matchedIdx];
+      usedIndices.add(matchedIdx);
+    } else if (
+      idx < incoming.length &&
+      !usedIndices.has(idx) &&
+      !CANONICAL_SECTIONS.some((other) => matchesCanonical(incoming[idx], other))
+    ) {
+      matched = incoming[idx];
+      usedIndices.add(idx);
+    }
 
     return {
       id: `sec-${idx + 1}`,

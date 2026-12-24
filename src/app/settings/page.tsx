@@ -612,27 +612,11 @@ function SettingsForm({
   );
 }
 
-function McpIntegrationCard() {
-  const [mcpInfo, setMcpInfo] = useState<{
-    serverPath: string;
-    dbPath: string;
-  } | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/settings", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { mcpInfo?: { serverPath: string; dbPath: string } } | null) => {
-        if (!cancelled && data?.mcpInfo) {
-          setMcpInfo(data.mcpInfo);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
+function McpIntegrationCard({
+  mcpInfo,
+}: {
+  mcpInfo: { serverPath: string; dbPath: string } | null;
+}) {
   const serverPath = mcpInfo?.serverPath || "mcp/server.mjs";
   const dbPath = mcpInfo?.dbPath || "data/ai-planner.db";
 
@@ -922,15 +906,23 @@ function GithubIntegrationCard({
 export default function SettingsPage() {
   const { settings, theme, setTheme, refreshSettings } = useAppShell();
   const [agyCliInfo, setAgyCliInfo] = useState<AgyCliInfo | null>(null);
+  const [mcpInfo, setMcpInfo] = useState<{
+    serverPath: string;
+    dbPath: string;
+  } | null>(null);
   const [checkingAgy, setCheckingAgy] = useState(false);
 
   const fetchAgyStatus = async () => {
     setCheckingAgy(true);
     try {
-      const res = await fetch("/api/settings", { cache: "no-store" });
+      const res = await fetch("/api/settings?refreshAgy=1", { cache: "no-store" });
       if (!res.ok) return;
-      const data = (await res.json()) as { agyCliInfo?: AgyCliInfo };
+      const data = (await res.json()) as {
+        agyCliInfo?: AgyCliInfo;
+        mcpInfo?: { serverPath: string; dbPath: string };
+      };
       if (data.agyCliInfo) setAgyCliInfo(data.agyCliInfo);
+      if (data.mcpInfo) setMcpInfo(data.mcpInfo);
     } catch {
       // Ignore status refresh failure
     } finally {
@@ -942,11 +934,19 @@ export default function SettingsPage() {
     let cancelled = false;
     fetch("/api/settings", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { agyCliInfo?: AgyCliInfo } | null) => {
-        if (!cancelled && data?.agyCliInfo) {
-          setAgyCliInfo(data.agyCliInfo);
+      .then(
+        (
+          data: {
+            agyCliInfo?: AgyCliInfo;
+            mcpInfo?: { serverPath: string; dbPath: string };
+          } | null
+        ) => {
+          if (!cancelled && data) {
+            if (data.agyCliInfo) setAgyCliInfo(data.agyCliInfo);
+            if (data.mcpInfo) setMcpInfo(data.mcpInfo);
+          }
         }
-      })
+      )
       .catch(() => {});
     return () => {
       cancelled = true;
@@ -980,7 +980,7 @@ export default function SettingsPage() {
         refreshSettings={refreshSettings}
       />
 
-      <McpIntegrationCard />
+      <McpIntegrationCard mcpInfo={mcpInfo} />
     </div>
   );
 }

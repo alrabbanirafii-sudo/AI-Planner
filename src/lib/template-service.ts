@@ -583,7 +583,7 @@ export function importCustomBlueprint(raw: unknown): StarterTemplate {
         markdown:
           markdown ||
           [
-            `# App Flow & ERD — ${title}`,
+            `# App Flow & ERD: ${title}`,
             userFlowMermaid
               ? `## User Flow\n\n\`\`\`mermaid\n${userFlowMermaid}\n\`\`\``
               : "",
