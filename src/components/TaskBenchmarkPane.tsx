@@ -7,9 +7,12 @@ import { ProgressBanner } from "@/components/ProgressBanner";
 import { buildAgentKickoffPrompt } from "@/lib/prompt-export";
 import type { ClientProgressState } from "@/lib/sse-client";
 import type {
+  DesignScreen,
   PlannerPrdVersion,
   PlannerProject,
   PlannerTask,
+  ProjectDesignSpecVersion,
+  ProjectFlowVersion,
   TaskComplexity,
   TaskStatus,
 } from "@/types/planner";
@@ -17,6 +20,9 @@ import type {
 interface TaskBenchmarkPaneProps {
   project: PlannerProject;
   latestPrd?: PlannerPrdVersion;
+  latestFlow?: ProjectFlowVersion;
+  latestDesignSpec?: ProjectDesignSpecVersion;
+  designs?: DesignScreen[];
   designVersionsQuery?: string;
   tasks: PlannerTask[];
   preferredAgent: string;
@@ -71,6 +77,9 @@ const KANBAN_COLUMNS: Array<{ status: TaskStatus; title: string }> = [
 export function TaskBenchmarkPane({
   project,
   latestPrd,
+  latestFlow,
+  latestDesignSpec,
+  designs,
   designVersionsQuery = "",
   tasks,
   preferredAgent,
@@ -97,8 +106,13 @@ export function TaskBenchmarkPane({
   const [enrichingTaskId, setEnrichingTaskId] = useState<string | null>(null);
 
   const onboardingPrompt = useMemo(
-    () => buildAgentKickoffPrompt(project, latestPrd, tasks, preferredAgent),
-    [project, latestPrd, tasks, preferredAgent]
+    () =>
+      buildAgentKickoffPrompt(project, latestPrd, tasks, preferredAgent, {
+        latestFlow,
+        latestDesignSpec,
+        designs,
+      }),
+    [project, latestPrd, tasks, preferredAgent, latestFlow, latestDesignSpec, designs]
   );
 
   const doneCount = tasks.filter((t) => t.status === "done").length;
@@ -327,7 +341,7 @@ export function TaskBenchmarkPane({
               role="radio"
               aria-checked={viewMode === "list"}
               onClick={() => setViewMode("list")}
-              className={`min-h-[32px] px-3 rounded text-xs font-medium transition-colors ${
+              className={`min-h-[40px] sm:min-h-[32px] px-3 rounded text-xs font-medium transition-colors ${
                 viewMode === "list"
                   ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)]"
                   : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
@@ -340,7 +354,7 @@ export function TaskBenchmarkPane({
               role="radio"
               aria-checked={viewMode === "kanban"}
               onClick={() => setViewMode("kanban")}
-              className={`min-h-[32px] px-3 rounded text-xs font-medium transition-colors ${
+              className={`min-h-[40px] sm:min-h-[32px] px-3 rounded text-xs font-medium transition-colors ${
                 viewMode === "kanban"
                   ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)]"
                   : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
@@ -608,7 +622,7 @@ export function TaskBenchmarkPane({
                                   void handleStatusChange(task.id, opt.value)
                                 }
                                 aria-pressed={active}
-                                className={`min-h-[34px] px-2.5 rounded text-xs font-medium transition-colors inline-flex items-center gap-1 ${
+                                className={`min-h-[40px] sm:min-h-[34px] px-2.5 rounded text-xs font-medium transition-colors inline-flex items-center gap-1 ${
                                   active
                                     ? opt.value === "done"
                                       ? "bg-[var(--success-soft)] text-[var(--success)]"
@@ -698,7 +712,7 @@ export function TaskBenchmarkPane({
                                 type="button"
                                 disabled={enrichingTaskId === task.id || isEnriching}
                                 onClick={() => void handleEnrichOne(task.id)}
-                                className="min-h-[32px] px-2.5 rounded text-[11px] font-semibold border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--accent-text)] hover:border-[var(--border-strong)] disabled:opacity-50"
+                                className="min-h-[40px] sm:min-h-[32px] px-2.5 rounded text-[11px] font-semibold border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--accent-text)] hover:border-[var(--border-strong)] disabled:opacity-50"
                               >
                                 {enrichingTaskId === task.id
                                   ? "Mempertajam..."

@@ -10,13 +10,15 @@ import { validateProviderBaseUrl } from "@/lib/security";
 import { serializeSettings } from "@/lib/serializers";
 import type { ExecutionMode, ProviderId, ThemeMode } from "@/types/planner";
 
-export async function GET() {
+export async function GET(request: Request) {
   await connection();
+  const refreshAgy =
+    new URL(request.url).searchParams.get("refreshAgy") === "1";
   const row = getOrCreateSettings();
   return NextResponse.json({
     settings: serializeSettings(row),
     presets: Object.values(PROVIDER_PRESETS),
-    agyCliInfo: detectAgyCli(),
+    agyCliInfo: detectAgyCli(refreshAgy),
     mcpInfo: {
       serverPath: path.join(process.cwd(), "mcp", "server.mjs"),
       dbPath: path.join(process.cwd(), "data", "ai-planner.db"),
@@ -54,11 +56,33 @@ export async function PUT(request: Request) {
         ? preset.defaultModel
         : current.model;
 
+    const rawBaseUrl =
+      typeof body.baseUrl === "string"
+        ? body.baseUrl.trim()
+        : nextProvider !== current.provider
+        ? preset.defaultBaseUrl
+        : current.baseUrl;
+
+    const getHost = (urlStr: string): string => {
+      try {
+        return new URL(urlStr).host.toLowerCase();
+      } catch {
+        return "";
+      }
+    };
+    const hostChangedForCustom =
+      nextProvider === current.provider &&
+      nextProvider === "custom" &&
+      rawBaseUrl &&
+      getHost(rawBaseUrl) !== getHost(current.baseUrl);
+
     let nextApiKey = current.apiKey;
     if (body.clearApiKey) {
       nextApiKey = "";
     } else if (typeof body.apiKey === "string" && body.apiKey.trim()) {
       nextApiKey = body.apiKey.trim();
+    } else if (nextProvider !== current.provider || hostChangedForCustom) {
+      nextApiKey = "";
     }
 
     let nextGithubToken = current.githubToken;
@@ -67,13 +91,6 @@ export async function PUT(request: Request) {
     } else if (typeof body.githubToken === "string" && body.githubToken.trim()) {
       nextGithubToken = body.githubToken.trim();
     }
-
-    const rawBaseUrl =
-      typeof body.baseUrl === "string"
-        ? body.baseUrl.trim()
-        : nextProvider !== current.provider
-        ? preset.defaultBaseUrl
-        : current.baseUrl;
 
     const nextBaseUrl = rawBaseUrl
       ? validateProviderBaseUrl(rawBaseUrl, nextProvider)

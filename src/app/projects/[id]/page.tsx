@@ -95,6 +95,10 @@ function ProjectWorkspaceContent({
   const [enrichProgress, setEnrichProgress] =
     useState<ClientProgressState | null>(null);
   const enrichInFlightRef = useRef(false);
+  const bundleRef = useRef<ProjectBundleResponse | null>(null);
+  useEffect(() => {
+    bundleRef.current = bundle;
+  }, [bundle]);
   const [suggestedScreens, setSuggestedScreens] = useState<string[]>([]);
   const [selectedDesignVersions, setSelectedDesignVersions] = useState<
     Record<string, number>
@@ -332,6 +336,7 @@ function ProjectWorkspaceContent({
         (state) => setProgressState(state)
       );
       setBundle(data);
+      setBundleSteps((prev) => (prev ? { ...prev, tasks: "done" } : prev));
       setActiveTab("tasks");
       await refreshProjects();
       if (data.hasPendingEnrichment) {
@@ -396,37 +401,71 @@ function ProjectWorkspaceContent({
     saveAsNewVersion: boolean;
   }) => {
     setActionError(null);
-    const res = await fetch(`/api/projects/${projectId}/prd`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setActionError(data.error || "Gagal menyimpan perubahan PRD.");
-      return;
+    try {
+      const res = await fetch(`/api/projects/${projectId}/prd`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setActionError(data.error || "Gagal menyimpan perubahan PRD.");
+        return;
+      }
+      setBundle(data as ProjectBundleResponse);
+      await refreshProjects();
+    } catch {
+      setActionError("Koneksi gagal saat menyimpan perubahan PRD.");
     }
-    setBundle(data as ProjectBundleResponse);
-    await refreshProjects();
   };
 
   const handleUpdateTask = async (
     taskId: string,
     patch: { status?: TaskStatus; notes?: string; antigravityPrompt?: string }
   ) => {
-    const res = await fetch(`/api/tasks/${taskId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
-    });
-    if (!res.ok) return;
-    const data = (await res.json()) as { task: PlannerTask | null };
-    if (data.task && bundle) {
-      setBundle({
-        ...bundle,
-        tasks: bundle.tasks.map((t) => (t.id === taskId ? data.task! : t)),
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/tasks/${taskId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
       });
-      await refreshProjects();
+      const data = (await res.json().catch(() => ({}))) as {
+        task?: PlannerTask | null;
+        error?: string;
+      };
+      if (!res.ok) {
+        setActionError(data.error || "Gagal memperbarui status task.");
+        return;
+      }
+      if (data.task) {
+        setBundle((prev) => {
+          if (!prev) return prev;
+          const nextTasks = prev.tasks.map((t) =>
+            t.id === taskId ? data.task! : t
+          );
+          const allDone = nextTasks.length > 0 && nextTasks.every((t) => t.status === "done");
+          const anyStarted = nextTasks.some(
+            (t) =>
+              t.status === "done" ||
+              t.status === "in_progress" ||
+              t.status === "failed"
+          );
+          const nextStatus = allDone
+            ? "completed"
+            : anyStarted
+            ? "in_progress"
+            : "planned";
+          return {
+            ...prev,
+            tasks: nextTasks,
+            project: { ...prev.project, status: nextStatus },
+          };
+        });
+        await refreshProjects();
+      }
+    } catch {
+      setActionError("Koneksi gagal saat memperbarui task.");
     }
   };
 
@@ -434,18 +473,25 @@ function ProjectWorkspaceContent({
     e.preventDefault();
     if (!titleDraft.trim()) return;
     setBusyAction("rename");
+    setActionError(null);
     try {
       const res = await fetch(`/api/projects/${projectId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title: titleDraft.trim() }),
       });
-      if (res.ok) {
-        const data = (await res.json()) as ProjectBundleResponse;
-        setBundle(data);
-        setEditingTitle(false);
-        await refreshProjects();
+      const data = (await res.json().catch(() => ({}))) as ProjectBundleResponse & {
+        error?: string;
+      };
+      if (!res.ok) {
+        setActionError(data.error || "Gagal mengubah nama proyek.");
+        return;
       }
+      setBundle(data);
+      setEditingTitle(false);
+      await refreshProjects();
+    } catch {
+      setActionError("Koneksi gagal saat mengubah nama proyek.");
     } finally {
       setBusyAction(null);
     }
@@ -486,6 +532,7 @@ function ProjectWorkspaceContent({
         (state) => setProgressState(state)
       );
       setBundle(data);
+      setBundleSteps((prev) => (prev ? { ...prev, flow: "done" } : prev));
       await refreshProjects();
     } catch (err) {
       if (err instanceof ClientApiError) {
@@ -526,6 +573,7 @@ function ProjectWorkspaceContent({
         (state) => setProgressState(state)
       );
       setBundle(data);
+      setBundleSteps((prev) => (prev ? { ...prev, designSpec: "done" } : prev));
       await refreshProjects();
     } catch (err) {
       if (err instanceof ClientApiError) {
@@ -567,6 +615,7 @@ function ProjectWorkspaceContent({
         return false;
       }
       setBundle(data);
+      setBundleSteps((prev) => (prev ? { ...prev, designSpec: "done" } : prev));
       await refreshProjects();
       return true;
     } catch {
@@ -735,24 +784,31 @@ function ProjectWorkspaceContent({
       const res = await fetch(`/api/designs/${screenId}`, {
         method: "DELETE",
       });
-      const data = await res.json();
-      if (res.ok) {
-        setBundle(data as ProjectBundleResponse);
-        await refreshProjects();
+      const data = (await res.json().catch(() => ({}))) as ProjectBundleResponse & {
+        error?: string;
+      };
+      if (!res.ok) {
+        setActionError(data.error || "Gagal menghapus layar desain.");
+        return;
       }
+      setBundle(data);
+      await refreshProjects();
+    } catch {
+      setActionError("Koneksi gagal saat menghapus layar desain.");
     } finally {
       setBusyAction(null);
     }
   };
 
   const handleGenerateAllContext = async (useSimulation = false) => {
-    if (!bundle || bundle.prdVersions.length === 0 || busyAction !== null) {
+    const latestBundle = bundleRef.current ?? bundle;
+    if (!latestBundle || latestBundle.prdVersions.length === 0 || busyAction !== null) {
       return;
     }
 
-    const curPrdVer = bundle.prdVersions[0]?.versionNumber || 0;
-    const curFlows = bundle.flows || [];
-    const curSpecs = bundle.designSpecs || [];
+    const curPrdVer = latestBundle.prdVersions[0]?.versionNumber || 0;
+    const curFlows = latestBundle.flows || [];
+    const curSpecs = latestBundle.designSpecs || [];
     const curFlowOutdated =
       curFlows.length > 0 &&
       curPrdVer > 0 &&
@@ -764,7 +820,7 @@ function ProjectWorkspaceContent({
 
     const needFlow = curFlows.length === 0 || curFlowOutdated;
     const needDesignSpec = curSpecs.length === 0 || curSpecOutdated;
-    const needTasks = bundle.tasks.length === 0;
+    const needTasks = latestBundle.tasks.length === 0;
 
     if (!needFlow && !needDesignSpec && !needTasks) {
       setGitPanelOpen(true);
@@ -783,15 +839,15 @@ function ProjectWorkspaceContent({
     const failures: string[] = [];
     let firstErrorMsg = "";
     let canFallbackSim = false;
+    let hasFatalAuthError = false;
 
     const recordErr = (label: string, err: unknown) => {
       failures.push(label);
       if (err instanceof ClientApiError) {
-        if (
-          err.code === "API_KEY_REQUIRED" ||
-          err.status === 429 ||
-          err.status === 503
-        ) {
+        if (err.code === "API_KEY_REQUIRED" || err.status === 401) {
+          hasFatalAuthError = true;
+          canFallbackSim = true;
+        } else if (err.status === 429 || err.status === 503) {
           canFallbackSim = true;
         }
         if (!firstErrorMsg) {
@@ -817,15 +873,17 @@ function ProjectWorkspaceContent({
             }
           )
             .then((data) => {
-              setBundle((prev) =>
-                prev
+              setBundle((prev) => {
+                const next = prev
                   ? {
                       ...prev,
                       flows: data.flows ?? prev.flows,
                       project: data.project,
                     }
-                  : data
-              );
+                  : data;
+                bundleRef.current = next;
+                return next;
+              });
               setBundleSteps((prev) =>
                 prev ? { ...prev, flow: "done" } : prev
               );
@@ -852,15 +910,17 @@ function ProjectWorkspaceContent({
             }
           )
             .then((data) => {
-              setBundle((prev) =>
-                prev
+              setBundle((prev) => {
+                const next = prev
                   ? {
                       ...prev,
                       designSpecs: data.designSpecs ?? prev.designSpecs,
                       project: data.project,
                     }
-                  : data
-              );
+                  : data;
+                bundleRef.current = next;
+                return next;
+              });
               setBundleSteps((prev) =>
                 prev ? { ...prev, designSpec: "done" } : prev
               );
@@ -879,19 +939,25 @@ function ProjectWorkspaceContent({
       }
 
       if (needTasks) {
-        setBundleSteps((prev) => (prev ? { ...prev, tasks: "running" } : prev));
-        try {
-          const data = await postWithProgress<
-            ProjectBundleResponse & { hasPendingEnrichment?: boolean }
-          >(`/api/projects/${projectId}/tasks/generate`, { useSimulation });
-          setBundle(data);
-          setBundleSteps((prev) => (prev ? { ...prev, tasks: "done" } : prev));
-          if (data.hasPendingEnrichment) {
-            void runBackgroundTaskEnrichment();
-          }
-        } catch (err) {
-          recordErr("Task Benchmark", err);
+        if (hasFatalAuthError) {
+          failures.push("Task Benchmark");
           setBundleSteps((prev) => (prev ? { ...prev, tasks: "error" } : prev));
+        } else {
+          setBundleSteps((prev) => (prev ? { ...prev, tasks: "running" } : prev));
+          try {
+            const data = await postWithProgress<
+              ProjectBundleResponse & { hasPendingEnrichment?: boolean }
+            >(`/api/projects/${projectId}/tasks/generate`, { useSimulation });
+            bundleRef.current = data;
+            setBundle(data);
+            setBundleSteps((prev) => (prev ? { ...prev, tasks: "done" } : prev));
+            if (data.hasPendingEnrichment) {
+              void runBackgroundTaskEnrichment();
+            }
+          } catch (err) {
+            recordErr("Task Benchmark", err);
+            setBundleSteps((prev) => (prev ? { ...prev, tasks: "error" } : prev));
+          }
         }
       }
 
@@ -1078,7 +1144,7 @@ function ProjectWorkspaceContent({
               <button
                 type="button"
                 onClick={() => setEditingTitle(true)}
-                className="min-h-[32px] px-2 rounded text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
+                className="min-h-[40px] sm:min-h-[32px] px-2.5 sm:px-2 rounded text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
               >
                 Ubah nama
               </button>
@@ -1091,7 +1157,7 @@ function ProjectWorkspaceContent({
                     setSavedTemplateSlug(null);
                     setSaveTemplateOpen((v) => !v);
                   }}
-                  className="min-h-[32px] px-2.5 rounded text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                  className="min-h-[40px] sm:min-h-[32px] px-3 sm:px-2.5 rounded text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]"
                 >
                   Simpan Template
                 </button>
@@ -1099,7 +1165,7 @@ function ProjectWorkspaceContent({
               <button
                 type="button"
                 onClick={() => setGitPanelOpen((v) => !v)}
-                className={`min-h-[32px] px-2.5 rounded text-xs font-medium border transition-colors whitespace-nowrap ${
+                className={`min-h-[40px] sm:min-h-[32px] px-3 sm:px-2.5 rounded text-xs font-medium border transition-colors whitespace-nowrap ${
                   gitPanelOpen
                     ? "border-[var(--accent-text)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
                     : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]"
@@ -1652,6 +1718,9 @@ function ProjectWorkspaceContent({
         <TaskBenchmarkPane
           project={project}
           latestPrd={prdVersions[0]}
+          latestFlow={flows[0]}
+          latestDesignSpec={designSpecs[0]}
+          designs={designs}
           designVersionsQuery={designVersionsQuery}
           tasks={tasks}
           preferredAgent={preferredAgent}

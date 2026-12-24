@@ -189,7 +189,7 @@ export function MermaidDiagram({ code, title }: MermaidDiagramProps) {
                   key={pct}
                   type="button"
                   onClick={() => setZoomPct(pct)}
-                  className={`min-h-[28px] px-2 rounded text-[11px] font-medium ${
+                  className={`min-h-[40px] sm:min-h-[28px] px-2.5 sm:px-2 rounded text-[11px] font-medium ${
                     zoomPct === pct
                       ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)]"
                       : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"

@@ -86,16 +86,16 @@ export function validateProviderBaseUrl(
   }
 
   const host = parsed.hostname.toLowerCase();
-  const isLocalOllama =
-    provider === "ollama" &&
+  const isLocalEndpoint =
+    (provider === "ollama" || provider === "custom") &&
     process.env.ALLOW_LOCAL_OLLAMA !== "false" &&
     parsed.protocol === "http:" &&
     (host === "localhost" || host === "127.0.0.1");
 
-  if (!isLocalOllama) {
+  if (!isLocalEndpoint) {
     if (parsed.protocol !== "https:") {
       throw new Error(
-        "Base URL provider wajib menggunakan HTTPS (kecuali Ollama lokal)."
+        "Base URL provider wajib menggunakan HTTPS (kecuali Ollama atau Custom lokal localhost/127.0.0.1)."
       );
     }
     if (isPrivateOrLocalHostname(host)) {

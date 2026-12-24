@@ -21,12 +21,18 @@ export function normalizeHtmlDocument(rawHtml: string, fallbackTitle: string): s
   }
 
   if (!/<html[\s>]/i.test(html)) {
+    const safeTitle = fallbackTitle
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
     html = `<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${fallbackTitle}</title>
+  <title>${safeTitle}</title>
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen">

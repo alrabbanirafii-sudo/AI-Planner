@@ -24,7 +24,30 @@ interface ResolvedBinary {
   useCmdWrapper: boolean;
 }
 
-const SAFE_MODEL_REGEX = /^[A-Za-z0-9][A-Za-z0-9._:/ ()-]{0,119}$/;
+const SAFE_MODEL_REGEX = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/;
+const AGY_DETECT_TTL_MS = 30_000;
+let agyDetectCache: { status: AgyCliStatus; envFlag: string; expiresAt: number } | null = null;
+
+function killProcessTree(child: ReturnType<typeof spawn>): void {
+  if (process.platform === "win32" && child.pid) {
+    try {
+      const killer = spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], {
+        stdio: "ignore",
+        windowsHide: true,
+        detached: true,
+      });
+      killer.on("error", () => {});
+      killer.unref();
+    } catch {
+      // Fallback below
+    }
+  }
+  try {
+    child.kill();
+  } catch {
+    // Ignore kill error
+  }
+}
 
 export function validateAgyModelName(rawModel: string): string {
   const cleaned = rawModel.trim();
@@ -111,8 +134,9 @@ function resolveAgyBinary(): ResolvedBinary | null {
   return null;
 }
 
-export function detectAgyCli(): AgyCliStatus {
-  if (process.env.ALLOW_LOCAL_ANTIGRAVITY_CLI === "false") {
+export function detectAgyCli(forceRefresh = false): AgyCliStatus {
+  const envFlag = process.env.ALLOW_LOCAL_ANTIGRAVITY_CLI ?? "";
+  if (envFlag === "false") {
     return {
       installed: false,
       disabled: true,
@@ -121,14 +145,26 @@ export function detectAgyCli(): AgyCliStatus {
     };
   }
 
+  const now = Date.now();
+  if (
+    !forceRefresh &&
+    agyDetectCache &&
+    agyDetectCache.envFlag === envFlag &&
+    now < agyDetectCache.expiresAt
+  ) {
+    return agyDetectCache.status;
+  }
+
   const resolved = resolveAgyBinary();
   if (!resolved) {
-    return {
+    const status: AgyCliStatus = {
       installed: false,
       disabled: false,
       version: "",
       binaryPath: "",
     };
+    agyDetectCache = { status, envFlag, expiresAt: now + AGY_DETECT_TTL_MS };
+    return status;
   }
 
   let version = "";
@@ -155,12 +191,14 @@ export function detectAgyCli(): AgyCliStatus {
     version = "";
   }
 
-  return {
+  const status: AgyCliStatus = {
     installed: true,
     disabled: false,
     version,
     binaryPath: resolved.binary,
   };
+  agyDetectCache = { status, envFlag, expiresAt: now + AGY_DETECT_TTL_MS };
+  return status;
 }
 
 export function parseAgyStreamOutput(stdout: string): {
@@ -460,8 +498,12 @@ export async function callAntigravityCli(params: {
           maxTokens: params.maxTokens,
         })
       : validateAgyModelName(params.model);
-  const sandboxDir = path.join(/*turbopackIgnore: true*/ os.tmpdir(), "ai-planner-agy-sandbox");
-  fs.mkdirSync(/*turbopackIgnore: true*/ sandboxDir, { recursive: true });
+  const sandboxDir = fs.mkdtempSync(
+    /*turbopackIgnore: true*/ path.join(
+      /*turbopackIgnore: true*/ os.tmpdir(),
+      "ai-planner-agy-"
+    )
+  );
 
   const constraints = [
     "Respond directly with the requested content only.",
@@ -497,6 +539,24 @@ export async function callAntigravityCli(params: {
     let settled = false;
     let stdoutBuf = "";
     let stderrBuf = "";
+    let streamLineBuf = "";
+    let streamedText = "";
+    let sandboxRemoved = false;
+
+    const removeSandbox = () => {
+      if (sandboxRemoved) return;
+      sandboxRemoved = true;
+      try {
+        fs.rmSync(/*turbopackIgnore: true*/ sandboxDir, {
+          recursive: true,
+          force: true,
+          maxRetries: 3,
+          retryDelay: 100,
+        });
+      } catch {
+        // Ignore temp dir cleanup error
+      }
+    };
 
     const child = resolved.useCmdWrapper
       ? spawn("cmd.exe", ["/d", "/s", "/c", resolved.binary, ...agyArgs], {
@@ -517,6 +577,7 @@ export async function callAntigravityCli(params: {
       if (params.signal) {
         params.signal.removeEventListener("abort", onAbort);
       }
+      removeSandbox();
     };
 
     const fail = (err: AgyCliError) => {
@@ -527,20 +588,12 @@ export async function callAntigravityCli(params: {
     };
 
     const onAbort = () => {
-      try {
-        child.kill();
-      } catch {
-        // Ignore kill error
-      }
+      killProcessTree(child);
       fail(new AgyCliError("Permintaan ke Antigravity CLI dibatalkan.", 499));
     };
 
     const timer = setTimeout(() => {
-      try {
-        child.kill();
-      } catch {
-        // Ignore kill error
-      }
+      killProcessTree(child);
       fail(
         new AgyCliError(
           `Antigravity CLI melebihi batas waktu (${Math.round(timeoutMs / 1000)} detik). Coba pilih model yang lebih cepat (misal gemini-4-hydrogen-medium).`,
@@ -558,11 +611,29 @@ export async function callAntigravityCli(params: {
     }
 
     child.stdout.on("data", (chunk: Buffer) => {
-      stdoutBuf += chunk.toString("utf8");
+      const piece = chunk.toString("utf8");
+      stdoutBuf += piece;
       if (params.onChunk) {
-        const partial = parseAgyStreamOutput(stdoutBuf);
-        if (partial.text) {
-          params.onChunk(partial.text, partial.text.length);
+        streamLineBuf += piece;
+        let newlineIdx = streamLineBuf.indexOf("\n");
+        let updated = false;
+        while (newlineIdx !== -1) {
+          const line = streamLineBuf.slice(0, newlineIdx).trim();
+          streamLineBuf = streamLineBuf.slice(newlineIdx + 1);
+          newlineIdx = streamLineBuf.indexOf("\n");
+          if (!line) continue;
+          const partial = parseAgyStreamOutput(line);
+          if (partial.text) {
+            if (line.includes('"event":"result"') || line.includes('"event": "result"')) {
+              streamedText = partial.text;
+            } else {
+              streamedText += partial.text;
+            }
+            updated = true;
+          }
+        }
+        if (updated && streamedText) {
+          params.onChunk(streamedText, streamedText.length);
         }
       }
     });

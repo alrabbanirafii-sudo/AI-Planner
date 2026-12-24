@@ -30,6 +30,7 @@ export async function generateTaskPlanStage1(params: {
   prdMarkdown: string;
   preferredAgent: string;
   reportProgress?: ProgressReporter;
+  signal?: AbortSignal;
 }): Promise<Stage1TaskPlanResult> {
   const report = params.reportProgress ?? (() => {});
   report({
@@ -53,6 +54,7 @@ export async function generateTaskPlanStage1(params: {
     temperature: 0.3,
     maxTokens: 10240,
     thinkingLevel: "low",
+    signal: params.signal,
   });
 
   if (!Array.isArray(out.tasks) || out.tasks.length === 0) {
@@ -151,6 +153,7 @@ async function generatePromptsForTaskBatch(params: {
     acceptanceCriteria: string[];
     recommendedModelsJson: string;
   }>;
+  signal?: AbortSignal;
 }): Promise<number> {
   const res = await callLlmTextWithMeta({
     config: params.config,
@@ -172,6 +175,7 @@ async function generatePromptsForTaskBatch(params: {
     temperature: 0.3,
     maxTokens: 8192,
     thinkingLevel: "low",
+    signal: params.signal,
   });
 
   const promptMap = parseTaskPromptBlocks(res.text);
@@ -214,6 +218,7 @@ export async function enrichProjectTasksStage2(params: {
   preferredAgent: string;
   force?: boolean;
   reportProgress?: ProgressReporter;
+  signal?: AbortSignal;
 }): Promise<{ enrichedCount: number; totalTarget: number }> {
   const db = getDb();
   const project = db
@@ -284,7 +289,7 @@ export async function enrichProjectTasksStage2(params: {
     label: `Memperkaya prompt detail Antigravity (${totalBatches} batch paralel)...`,
   });
 
-  await Promise.all(
+  const results = await Promise.allSettled(
     batches.map(async (batch) => {
       try {
         const count = await generatePromptsForTaskBatch({
@@ -294,6 +299,7 @@ export async function enrichProjectTasksStage2(params: {
           preferredAgent: params.preferredAgent,
           prdExcerpt,
           phaseTitle: batch.label,
+          signal: params.signal,
           batchTasks: batch.items.map((row) => ({
             id: row.id,
             code: row.code,
@@ -317,6 +323,13 @@ export async function enrichProjectTasksStage2(params: {
       }
     })
   );
+
+  const firstRejected = results.find(
+    (r): r is PromiseRejectedResult => r.status === "rejected"
+  );
+  if (enrichedCount === 0 && firstRejected) {
+    throw firstRejected.reason;
+  }
 
   return { enrichedCount, totalTarget: targets.length };
 }

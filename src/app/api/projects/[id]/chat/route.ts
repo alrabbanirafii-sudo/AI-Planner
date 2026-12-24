@@ -143,6 +143,7 @@ export async function POST(
             content: m.content,
           })),
           reportProgress: report,
+          signal,
         })
       : await generateParallelPrd({
           config,
@@ -153,6 +154,7 @@ export async function POST(
           reportProgress: report,
           stepBase: 1,
           totalSteps: 4,
+          signal,
         });
 
     db.insert(messages)

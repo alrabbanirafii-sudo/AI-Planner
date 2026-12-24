@@ -171,6 +171,7 @@ async function runPrdBranchWithRetry(params: {
   thinkingLevel: "low" | "medium";
   expectedSlugs: string[];
   onChunk?: () => void;
+  signal?: AbortSignal;
 }) {
   const first = await callLlmTextWithMeta({
     config: params.config,
@@ -180,6 +181,7 @@ async function runPrdBranchWithRetry(params: {
     temperature: 0.35,
     maxTokens: 12288,
     thinkingLevel: params.thinkingLevel,
+    signal: params.signal,
     onChunk: params.onChunk ? () => params.onChunk?.() : undefined,
   });
 
@@ -207,6 +209,7 @@ async function runPrdBranchWithRetry(params: {
     temperature: 0.2,
     maxTokens: params.config.provider === "gemini" ? 20480 : 8192,
     thinkingLevel: params.thinkingLevel,
+    signal: params.signal,
     onChunk: params.onChunk ? () => params.onChunk?.() : undefined,
   });
 
@@ -222,6 +225,7 @@ export async function generateParallelPrd(params: {
   reportProgress?: ProgressReporter;
   stepBase?: number;
   totalSteps?: number;
+  signal?: AbortSignal;
 }): Promise<PrdGenerationOutput> {
   const report = params.reportProgress ?? (() => {});
   const throttled = createThrottledProgress(report, 420);
@@ -250,6 +254,7 @@ export async function generateParallelPrd(params: {
     userPrompt,
     thinkingLevel: "low",
     expectedSlugs: ["overview", "requirements", "core-features", "user-flow"],
+    signal: params.signal,
     onChunk: () => {
       chunkTicks += 1;
       throttled({
@@ -277,6 +282,7 @@ export async function generateParallelPrd(params: {
     userPrompt,
     thinkingLevel: "medium",
     expectedSlugs: ["architecture", "database-schema", "tech-stack"],
+    signal: params.signal,
     onChunk: () => {
       chunkTicks += 1;
       throttled({
@@ -339,6 +345,7 @@ export async function revisePrdWithPatch(params: {
   userFeedback: string;
   recentChat: Array<{ role: string; content: string }>;
   reportProgress?: ProgressReporter;
+  signal?: AbortSignal;
 }): Promise<PrdGenerationOutput> {
   const report = params.reportProgress ?? (() => {});
   const throttled = createThrottledProgress(report, 380);
@@ -365,6 +372,7 @@ export async function revisePrdWithPatch(params: {
       temperature: temp,
       maxTokens: tokens,
       thinkingLevel: "low",
+      signal: params.signal,
       onChunk: (_acc, chars) => {
         const kb = (chars / 1024).toFixed(1);
         throttled({

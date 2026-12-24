@@ -24,7 +24,7 @@ export async function POST(
     useSimulation?: boolean;
   };
 
-  return createSseOrJsonResponse(request, async (report) => {
+  return createSseOrJsonResponse(request, async (report, signal) => {
     const db = getDb();
     const project = db
       .select()
@@ -70,6 +70,7 @@ export async function POST(
           reportProgress: report,
           stepBase: 1,
           totalSteps: 4,
+          signal,
         });
 
     db.insert(messages)

@@ -26,7 +26,7 @@ export async function POST(
     useSimulation?: boolean;
   };
 
-  return createSseOrJsonResponse(request, async (report) => {
+  return createSseOrJsonResponse(request, async (report, signal) => {
     const db = getDb();
     const project = db
       .select()
@@ -85,6 +85,7 @@ export async function POST(
           reportProgress: report,
           stepStart: 1,
           totalSteps: 2,
+          signal,
         });
 
     const screenId = createDesignScreenWithVersion({

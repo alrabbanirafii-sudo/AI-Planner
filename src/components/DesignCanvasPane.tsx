@@ -460,33 +460,35 @@ export function DesignCanvasPane({
         <div
           role="tablist"
           aria-label="Mode Desain UI"
-          className="flex flex-nowrap overflow-x-auto max-w-full w-fit sm:shrink-0 p-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] self-start"
+          className="flex flex-wrap sm:flex-nowrap max-w-full w-fit sm:shrink-0 p-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] self-start"
         >
           <button
             type="button"
             role="tab"
             aria-selected={designSubMode === "spec"}
             onClick={() => setDesignSubMode("spec")}
-            className={`min-h-[38px] px-3.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
+            className={`min-h-[40px] sm:min-h-[38px] px-3 sm:px-3.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
               designSubMode === "spec"
                 ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
-            UX Brief & DESIGN.md ({designSpecs.length})
+            <span className="sm:hidden">UX Brief ({designSpecs.length})</span>
+            <span className="hidden sm:inline">UX Brief & DESIGN.md ({designSpecs.length})</span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={designSubMode === "wireframe"}
             onClick={() => setDesignSubMode("wireframe")}
-            className={`min-h-[38px] px-3.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
+            className={`min-h-[40px] sm:min-h-[38px] px-3 sm:px-3.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
               designSubMode === "wireframe"
                 ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
-            Quick Wireframe & Preview HTML ({designs.length})
+            <span className="sm:hidden">Wireframe HTML ({designs.length})</span>
+            <span className="hidden sm:inline">Quick Wireframe & Preview HTML ({designs.length})</span>
           </button>
         </div>
 
@@ -777,7 +779,7 @@ export function DesignCanvasPane({
                       }}
                       className="min-h-[36px] px-3 rounded-md text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
                     >
-                      Tempel HTML Hasil AI →
+                      Tempel HTML Hasil AI
                     </button>
                     <CopyButton
                       text={activeSpec.externalPrompt}

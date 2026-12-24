@@ -157,6 +157,7 @@ export async function generateDesignWithResilience(params: {
   reportProgress?: ProgressReporter;
   stepStart?: number;
   totalSteps?: number;
+  signal?: AbortSignal;
 }): Promise<DesignGenerationOutput> {
   const stepStart = params.stepStart ?? 1;
   const totalSteps = params.totalSteps ?? 2;
@@ -177,6 +178,7 @@ export async function generateDesignWithResilience(params: {
     temperature: 0.35,
     maxTokens: 16384,
     thinkingLevel: "low",
+    signal: params.signal,
     onChunk: (_acc, chars) => {
       const kb = (chars / 1024).toFixed(1);
       throttled({
@@ -235,6 +237,7 @@ export async function generateDesignWithResilience(params: {
     temperature: 0.2,
     maxTokens: params.config.provider === "gemini" ? 24576 : 8192,
     thinkingLevel: "low",
+    signal: params.signal,
     onChunk: (_acc, chars) => {
       const kb = (chars / 1024).toFixed(1);
       throttled({
