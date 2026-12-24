@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { AppLink } from "@/components/AppLink";
 import { useAppShell } from "@/components/AppShell";
 import { TrashIcon } from "@/components/Icons";
 import type { StarterTemplate, TemplateCategory } from "@/types/planner";
@@ -245,12 +245,12 @@ export default function TemplatesHubPage() {
           <span className="text-[var(--text-primary)] font-medium">
             Blueprint &ldquo;{importedTemplate.title}&rdquo; berhasil diimpor ke Template Saya.
           </span>
-          <Link
+          <AppLink
             href={`/templates/${importedTemplate.slug}`}
             className="font-semibold text-[var(--accent-text)] hover:underline whitespace-nowrap"
           >
             Buka Detail Blueprint
-          </Link>
+          </AppLink>
         </div>
       )}
 
@@ -473,12 +473,12 @@ export default function TemplatesHubPage() {
               </div>
 
               <div className="flex items-center gap-2 pt-2 border-t border-[var(--border-subtle)]">
-                <Link
+                <AppLink
                   href={`/templates/${tpl.slug}`}
                   className="flex-1 min-h-[40px] px-3 rounded-md text-xs font-semibold border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] flex items-center justify-center"
                 >
                   Lihat Detail
-                </Link>
+                </AppLink>
                 <button
                   type="button"
                   disabled={busySlug === tpl.slug}

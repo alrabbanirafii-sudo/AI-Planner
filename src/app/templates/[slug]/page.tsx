@@ -1,8 +1,8 @@
 "use client";
 
 import React, { Suspense, useEffect, useState } from "react";
-import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { AppLink } from "@/components/AppLink";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useAppShell } from "@/components/AppShell";
@@ -140,12 +140,12 @@ function TemplateDetailContent({ slug }: { slug: string }) {
         <p className="text-sm text-[var(--danger)]">
           {loadError || "Template tidak ditemukan."}
         </p>
-        <Link
+        <AppLink
           href="/templates"
           className="inline-flex items-center min-h-[42px] px-4 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)]"
         >
           Kembali ke Blueprints
-        </Link>
+        </AppLink>
       </div>
     );
   }
@@ -155,12 +155,12 @@ function TemplateDetailContent({ slug }: { slug: string }) {
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
       <div>
-        <Link
+        <AppLink
           href="/templates"
           className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent-text)]"
         >
           ← Kembali ke Blueprints
-        </Link>
+        </AppLink>
       </div>
 
       {/* Header */}

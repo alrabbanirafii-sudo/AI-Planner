@@ -9,8 +9,8 @@ import React, {
   useRef,
   useState,
 } from "react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { AppLink } from "@/components/AppLink";
 import {
   BrandBlueprintIcon,
   CloseIcon,
@@ -268,14 +268,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const renderSidebarBody = (isMobileDrawer: boolean) => (
     <div className="flex flex-col h-full">
       <div className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-[var(--border-subtle)]">
-        <Link
+        <AppLink
           href="/"
           onClick={closeMobileIfOpen}
           className="flex items-center gap-2.5 text-[var(--text-primary)] font-semibold tracking-tight min-h-[44px] px-1 rounded-md hover:text-[var(--accent-text)]"
         >
           <BrandBlueprintIcon className="w-5 h-5 text-[var(--accent-text)] shrink-0" />
           <span>AI-Planner</span>
-        </Link>
+        </AppLink>
 
         {isMobileDrawer ? (
           <button
@@ -304,7 +304,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <div className="p-3 space-y-2 border-b border-[var(--border-subtle)]">
-        <Link
+        <AppLink
           href="/"
           onClick={closeMobileIfOpen}
           className={`flex items-center gap-2.5 w-full min-h-[44px] px-3 rounded-md text-sm font-semibold transition-colors ${
@@ -315,10 +315,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         >
           <PlusIcon className="w-4 h-4 shrink-0" />
           <span>Rencana Baru</span>
-        </Link>
+        </AppLink>
 
         <nav aria-label="Menu utama" className="grid grid-cols-3 gap-1.5 pt-1">
-          <Link
+          <AppLink
             href="/templates"
             onClick={closeMobileIfOpen}
             className={`min-h-[40px] px-2 rounded-md text-xs font-medium flex items-center justify-center border transition-colors ${
@@ -328,8 +328,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             }`}
           >
             Blueprints
-          </Link>
-          <Link
+          </AppLink>
+          <AppLink
             href="/models"
             onClick={closeMobileIfOpen}
             className={`min-h-[40px] px-2 rounded-md text-xs font-medium flex items-center justify-center border transition-colors ${
@@ -339,8 +339,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             }`}
           >
             Model
-          </Link>
-          <Link
+          </AppLink>
+          <AppLink
             href="/settings"
             onClick={closeMobileIfOpen}
             className={`min-h-[40px] px-2 rounded-md text-xs font-medium flex items-center justify-center gap-1 border transition-colors ${
@@ -351,7 +351,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             <SlidersIcon className="w-3.5 h-3.5 shrink-0" />
             <span>Settings</span>
-          </Link>
+          </AppLink>
         </nav>
       </div>
 
@@ -406,10 +406,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               const isActive = pathname === `/projects/${proj.id}`;
               return (
                 <li key={proj.id} className="group relative flex items-center">
-                  <Link
+                  <AppLink
                     href={`/projects/${proj.id}`}
                     onClick={closeMobileIfOpen}
-                    className={`flex-1 min-w-0 px-3 py-2.5 pr-10 rounded-md border transition-colors ${
+                    className={`flex-1 min-w-0 text-left px-3 py-2.5 pr-10 rounded-md border transition-colors ${
                       isActive
                         ? "bg-[var(--bg-surface-2)] border-[var(--accent-text)] text-[var(--text-primary)]"
                         : "border-transparent hover:bg-[var(--bg-surface-2)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -433,7 +433,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         </span>
                       )}
                     </div>
-                  </Link>
+                  </AppLink>
                   <button
                     type="button"
                     onClick={(e) => void handleDeleteProject(e, proj.id)}
@@ -584,7 +584,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
 
               {(desktopCollapsed || pathname !== "/") && (
-                <Link
+                <AppLink
                   href="/"
                   className="hidden sm:inline-flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)] hover:text-[var(--accent-text)] truncate"
                 >
@@ -592,12 +592,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <span className={desktopCollapsed ? "inline" : "lg:hidden"}>
                     AI-Planner
                   </span>
-                </Link>
+                </AppLink>
               )}
             </div>
 
             <div className="flex items-center gap-2">
-              <Link
+              <AppLink
                 href="/settings"
                 className="inline-flex items-center gap-2 min-h-[40px] px-3 rounded-md text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
               >
@@ -626,7 +626,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </span>
                   </>
                 )}
-              </Link>
+              </AppLink>
             </div>
           </header>
 
