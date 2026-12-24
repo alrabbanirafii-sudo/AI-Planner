@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { connection, NextResponse } from "next/server";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   designScreens,
@@ -43,44 +43,50 @@ export async function GET() {
     .orderBy(desc(projects.updatedAt))
     .all();
 
-  const allTasks = db
+  const taskAggRows = db
     .select({
       projectId: tasks.projectId,
-      status: tasks.status,
+      total: sql<number>`count(*)`,
+      done: sql<number>`coalesce(sum(case when ${tasks.status} = 'done' then 1 else 0 end), 0)`,
     })
     .from(tasks)
+    .groupBy(tasks.projectId)
     .all();
 
-  const allPrds = db
+  const prdAggRows = db
     .select({
       projectId: prdVersions.projectId,
+      total: sql<number>`count(*)`,
     })
     .from(prdVersions)
+    .groupBy(prdVersions.projectId)
     .all();
 
-  const allDesigns = db
+  const designAggRows = db
     .select({
       projectId: designScreens.projectId,
+      total: sql<number>`count(*)`,
     })
     .from(designScreens)
+    .groupBy(designScreens.projectId)
     .all();
 
   const taskStats = new Map<string, { total: number; done: number }>();
-  for (const t of allTasks) {
-    const entry = taskStats.get(t.projectId) || { total: 0, done: 0 };
-    entry.total += 1;
-    if (t.status === "done") entry.done += 1;
-    taskStats.set(t.projectId, entry);
+  for (const t of taskAggRows) {
+    taskStats.set(t.projectId, {
+      total: Number(t.total || 0),
+      done: Number(t.done || 0),
+    });
   }
 
   const prdCounts = new Map<string, number>();
-  for (const p of allPrds) {
-    prdCounts.set(p.projectId, (prdCounts.get(p.projectId) || 0) + 1);
+  for (const p of prdAggRows) {
+    prdCounts.set(p.projectId, Number(p.total || 0));
   }
 
   const designCounts = new Map<string, number>();
-  for (const d of allDesigns) {
-    designCounts.set(d.projectId, (designCounts.get(d.projectId) || 0) + 1);
+  for (const d of designAggRows) {
+    designCounts.set(d.projectId, Number(d.total || 0));
   }
 
   const enriched = projectRows.map((row) => {
@@ -106,7 +112,7 @@ export async function POST(request: Request) {
     useSimulation?: boolean;
   };
 
-  return createSseOrJsonResponse(request, async (report) => {
+  return createSseOrJsonResponse(request, async (report, signal) => {
     const idea = body.idea?.trim() || "";
     if (idea.length < 4) {
       throw new ApiActionError(
@@ -170,6 +176,7 @@ export async function POST(request: Request) {
             reportProgress: report,
             stepStart: 1,
             totalSteps: 2,
+            signal,
           });
 
       const title = designOut.projectTitle?.trim() || "Prototipe UI";
@@ -233,6 +240,7 @@ export async function POST(request: Request) {
             reportProgress: report,
             stepBase: 1,
             totalSteps: 4,
+            signal,
           });
 
       const title = prdOut.projectTitle?.trim() || "Proyek Baru";
@@ -307,6 +315,7 @@ export async function POST(request: Request) {
           userPrompt: buildClarifyingUserPrompt(idea),
           thinkingLevel: "low",
           maxTokens: 4096,
+          signal,
         });
 
     report({

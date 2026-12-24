@@ -14,7 +14,7 @@ export async function POST(
     force?: boolean;
   };
 
-  return createSseOrJsonResponse(request, async (report) => {
+  return createSseOrJsonResponse(request, async (report, signal) => {
     const { config, useSimulation, preferredAgent } = resolveReadyExecution();
 
     if (useSimulation) {
@@ -31,6 +31,7 @@ export async function POST(
       preferredAgent,
       force: Boolean(body.force),
       reportProgress: report,
+      signal,
     });
 
     return {

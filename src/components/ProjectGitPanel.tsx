@@ -189,11 +189,12 @@ export function ProjectGitPanel({
                 >
                   Nama Repo GitHub
                 </label>
-                <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] whitespace-nowrap">
+                <label className="inline-flex items-center gap-2 min-h-[40px] sm:min-h-0 py-1 cursor-pointer text-[11px] text-[var(--text-secondary)] whitespace-nowrap">
                   <input
                     type="checkbox"
                     checked={repoPrivate}
                     onChange={(e) => setRepoPrivate(e.target.checked)}
+                    className="w-4 h-4 accent-[var(--accent)]"
                   />
                   <span>Private</span>
                 </label>

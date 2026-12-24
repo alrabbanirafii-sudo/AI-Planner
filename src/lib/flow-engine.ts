@@ -128,18 +128,43 @@ function parseFlowOutput(
   prdVersionNumber: number
 ): FlowGenerationOutput {
   const trimmed = rawText.trim();
-  const userFlowIdx = trimmed.search(/<<<USER_FLOW>>>/i);
-  const erdIdx = trimmed.search(/<<<ERD>>>/i);
-  const routesIdx = trimmed.search(/<<<ROUTES>>>/i);
+  const findMarker = (key: "meta" | "userFlow" | "erd" | "routes", regex: RegExp) => {
+    const match = regex.exec(trimmed);
+    if (!match || match.index === undefined) return null;
+    return { key, start: match.index, end: match.index + match[0].length };
+  };
 
-  if (userFlowIdx === -1 || erdIdx === -1) {
+  const markers = [
+    findMarker("meta", /<<<META>>>/i),
+    findMarker("userFlow", /<<<USER_FLOW>>>/i),
+    findMarker("erd", /<<<ERD>>>/i),
+    findMarker("routes", /<<<ROUTES>>>/i),
+  ]
+    .filter((m): m is { key: "meta" | "userFlow" | "erd" | "routes"; start: number; end: number } => m !== null)
+    .sort((a, b) => a.start - b.start);
+
+  const userFlowMarker = markers.find((m) => m.key === "userFlow");
+  const erdMarker = markers.find((m) => m.key === "erd");
+
+  if (!userFlowMarker || !erdMarker) {
     throw new LlmError(
       "Model AI tidak mengembalikan blok <<<USER_FLOW>>> dan <<<ERD>>> yang lengkap.",
       502
     );
   }
 
-  const metaRaw = trimmed.slice(0, userFlowIdx).replace(/<<<META>>>/gi, "").trim();
+  const getBlock = (key: "meta" | "userFlow" | "erd" | "routes"): string => {
+    const idx = markers.findIndex((m) => m.key === key);
+    if (idx === -1) return "";
+    const start = markers[idx].end;
+    const end = idx + 1 < markers.length ? markers[idx + 1].start : trimmed.length;
+    return trimmed.slice(start, end).trim();
+  };
+
+  const earliestStart = markers[0]?.start ?? 0;
+  const metaRaw =
+    getBlock("meta") ||
+    trimmed.slice(0, earliestStart).trim();
   let summary = `Alur pengguna dan struktur entitas untuk ${projectTitle}`;
   try {
     const parsedMeta = extractJsonFromText<{ summary?: string }>(metaRaw);
@@ -150,20 +175,9 @@ function parseFlowOutput(
     // Fallback to default summary
   }
 
-  const userFlowSliceEnd = erdIdx;
-  const userFlowRaw = trimmed
-    .slice(userFlowIdx + "<<<USER_FLOW>>>".length, userFlowSliceEnd)
-    .trim();
-
-  const erdSliceEnd = routesIdx !== -1 ? routesIdx : trimmed.length;
-  const erdRaw = trimmed
-    .slice(erdIdx + "<<<ERD>>>".length, erdSliceEnd)
-    .trim();
-
-  const routesRaw =
-    routesIdx !== -1
-      ? stripCodeFences(trimmed.slice(routesIdx + "<<<ROUTES>>>".length))
-      : "";
+  const userFlowRaw = getBlock("userFlow");
+  const erdRaw = getBlock("erd");
+  const routesRaw = stripCodeFences(getBlock("routes"));
 
   const userFlowMermaid = sanitizeMermaidCode(userFlowRaw, "flowchart");
   const erdMermaid = sanitizeMermaidCode(erdRaw, "erDiagram");

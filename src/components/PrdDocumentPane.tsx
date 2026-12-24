@@ -270,7 +270,7 @@ export function PrdDocumentPane({
             <a
               key={sec.id}
               href={`#prd-sec-${sec.slug}`}
-              className="py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-colors"
+              className="inline-flex items-center min-h-[40px] sm:min-h-0 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-colors"
             >
               {idx + 1}. {sec.title}
             </a>

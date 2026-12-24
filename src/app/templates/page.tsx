@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAppShell } from "@/components/AppShell";
@@ -31,7 +31,15 @@ export default function TemplatesHubPage() {
   const [category, setCategory] = useState<"all" | TemplateCategory>("all");
   const [search, setSearch] = useState("");
   const [busySlug, setBusySlug] = useState<string | null>(null);
+  const [confirmDeleteSlug, setConfirmDeleteSlug] = useState<string | null>(null);
+  const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+    };
+  }, []);
 
   const [importOpen, setImportOpen] = useState(false);
   const [importJson, setImportJson] = useState("");
@@ -124,6 +132,16 @@ export default function TemplatesHubPage() {
   };
 
   const handleDeleteCustom = async (slug: string) => {
+    if (confirmDeleteSlug !== slug) {
+      setConfirmDeleteSlug(slug);
+      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+      confirmTimerRef.current = setTimeout(() => {
+        setConfirmDeleteSlug((cur) => (cur === slug ? null : cur));
+      }, 4000);
+      return;
+    }
+    if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+    setConfirmDeleteSlug(null);
     setBusySlug(slug);
     setActionError(null);
     try {
@@ -231,7 +249,7 @@ export default function TemplatesHubPage() {
             href={`/templates/${importedTemplate.slug}`}
             className="font-semibold text-[var(--accent-text)] hover:underline whitespace-nowrap"
           >
-            Buka Detail Blueprint →
+            Buka Detail Blueprint
           </Link>
         </div>
       )}
@@ -397,10 +415,22 @@ export default function TemplatesHubPage() {
                       type="button"
                       disabled={busySlug === tpl.slug}
                       onClick={() => void handleDeleteCustom(tpl.slug)}
-                      aria-label={`Hapus template ${tpl.title}`}
-                      className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--danger-soft)]"
+                      aria-label={
+                        confirmDeleteSlug === tpl.slug
+                          ? `Konfirmasi hapus template ${tpl.title}`
+                          : `Hapus template ${tpl.title}`
+                      }
+                      className={
+                        confirmDeleteSlug === tpl.slug
+                          ? "min-h-[34px] px-2.5 flex items-center justify-center rounded text-[11px] font-semibold bg-[var(--danger)] text-white"
+                          : "min-w-[34px] min-h-[34px] flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--danger-soft)]"
+                      }
                     >
-                      <TrashIcon className="w-3.5 h-3.5" />
+                      {confirmDeleteSlug === tpl.slug ? (
+                        "Yakin Hapus?"
+                      ) : (
+                        <TrashIcon className="w-3.5 h-3.5" />
+                      )}
                     </button>
                   )}
                 </div>

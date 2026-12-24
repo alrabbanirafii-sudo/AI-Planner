@@ -66,15 +66,15 @@ function StepChip({
         className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-pulse shrink-0"
       />
     );
-  } else if (stepState === "error") {
-    stateLabel = "Gagal";
-    classes =
-      "border-[var(--danger)]/50 bg-[var(--danger-soft)] text-[var(--danger)]";
   } else if (ready && !outdated) {
     stateLabel = extra ? `Siap (${extra})` : "Siap";
     classes =
       "border-[var(--success)]/35 bg-[var(--success-soft)] text-[var(--success)]";
     dot = <CheckIcon className="w-3 h-3 shrink-0" />;
+  } else if (stepState === "error") {
+    stateLabel = "Gagal";
+    classes =
+      "border-[var(--danger)]/50 bg-[var(--danger-soft)] text-[var(--danger)]";
   } else if (outdated) {
     stateLabel = "Perlu sync";
     classes =

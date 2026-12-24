@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import { getDb, getOrCreateSettings } from "@/db";
@@ -7,6 +8,7 @@ import { projects } from "@/db/schema";
 import {
   buildAgentKickoffPrompt,
   buildAgentsMd,
+  buildTaskContextNote,
   buildTasksMarkdown,
   slugifyFilename,
 } from "@/lib/export-builder";
@@ -72,6 +74,19 @@ export function normalizeGithubRepo(raw: string): string {
   return `${owner}/${repo}`;
 }
 
+function normalizePathForCompare(p: string): string {
+  const resolved = path.resolve(p);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+
+function isSameOrInsidePath(target: string, base: string): boolean {
+  const normTarget = normalizePathForCompare(target);
+  const normBase = normalizePathForCompare(base);
+  return (
+    normTarget === normBase || normTarget.startsWith(`${normBase}${path.sep}`)
+  );
+}
+
 export function validateWorkspacePath(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return "";
@@ -83,15 +98,44 @@ export function validateWorkspacePath(raw: string): string {
   }
 
   const resolved = path.resolve(trimmed);
-  const forbiddenDataDir = path.resolve(process.cwd(), "data");
-  const isSameOrInside = (target: string, base: string) =>
-    target.toLowerCase() === base.toLowerCase() ||
-    target.toLowerCase().startsWith(`${base.toLowerCase()}${path.sep}`);
-
-  if (isSameOrInside(resolved, forbiddenDataDir)) {
+  const normResolved = normalizePathForCompare(resolved);
+  const normRoot = normalizePathForCompare(path.parse(resolved).root);
+  if (normResolved === normRoot) {
     throw new Error(
-      "Folder target tidak boleh berada di dalam direktori data internal AI-Planner."
+      "Folder target tidak boleh berupa root drive/filesystem."
     );
+  }
+
+  const homeDir = path.resolve(/*turbopackIgnore: true*/ os.homedir());
+  if (normResolved === normalizePathForCompare(homeDir)) {
+    throw new Error(
+      "Folder target tidak boleh langsung mengarah ke direktori home pengguna."
+    );
+  }
+
+  const repoRoot = path.resolve(/*turbopackIgnore: true*/ process.cwd());
+  if (isSameOrInsidePath(resolved, repoRoot)) {
+    throw new Error(
+      "Folder target tidak boleh berada di dalam direktori repo atau data internal AI-Planner."
+    );
+  }
+
+  const systemDirs =
+    process.platform === "win32"
+      ? [
+          process.env.WINDIR || "C:\\Windows",
+          process.env.ProgramFiles,
+          process.env["ProgramFiles(x86)"],
+          process.env.ProgramData,
+        ].filter((d): d is string => Boolean(d))
+      : ["/etc", "/usr", "/bin", "/sbin", "/System"];
+
+  for (const sysDir of systemDirs) {
+    if (isSameOrInsidePath(resolved, sysDir)) {
+      throw new Error(
+        "Folder target tidak boleh berada di dalam direktori sistem operasi."
+      );
+    }
   }
 
   const segments = resolved.split(path.sep).map((s) => s.toLowerCase());
@@ -106,7 +150,7 @@ function runGit(cwd: string, args: string[]): string {
   return execFileSync("git", args, {
     cwd,
     encoding: "utf8",
-    timeout: 4000,
+    timeout: 15_000,
     stdio: ["ignore", "pipe", "pipe"],
   }).trim();
 }
@@ -192,6 +236,10 @@ export function syncProjectDocsToWorkspace(
 
   for (const task of bundle.tasks) {
     const safeCode = slugifyFilename(task.code).toUpperCase();
+    const promptWithContext = `${task.antigravityPrompt}${buildTaskContextNote(
+      task,
+      contextExtras
+    )}`;
     const promptDoc = [
       `# ${task.code}: ${task.title}`,
       "",
@@ -203,7 +251,7 @@ export function syncProjectDocsToWorkspace(
       "## Prompt Siap Paste",
       "",
       "```text",
-      task.antigravityPrompt,
+      promptWithContext,
       "```",
       "",
     ].join("\n");
@@ -392,29 +440,68 @@ export async function bootstrapProjectGitRepo(params: {
   let fullName = bundle.project.githubRepo.trim();
   let htmlUrl = fullName ? `https://github.com/${fullName}` : "";
 
+  const candidateRepoName = fullName
+    ? fullName.split("/")[1] || slugifyFilename(bundle.project.title)
+    : params.repoName?.trim() || slugifyFilename(bundle.project.title);
+  const candidateSlug = slugifyFilename(candidateRepoName);
+  const rawTarget =
+    params.workspacePath?.trim() ||
+    bundle.project.workspacePath.trim() ||
+    path.resolve(/*turbopackIgnore: true*/ process.cwd(), "..", candidateSlug);
+
+  // Validate target workspace path BEFORE creating a remote GitHub repo
+  const targetDir = validateWorkspacePath(rawTarget);
+  if (!targetDir) {
+    throw new Error("Path folder proyek lokal tidak valid.");
+  }
+
+  // Refuse to overwrite an unrelated existing Git repository before creating anything remote
+  if (fs.existsSync(/*turbopackIgnore: true*/ targetDir)) {
+    let existingIsGit = false;
+    try {
+      existingIsGit =
+        runGit(targetDir, ["rev-parse", "--is-inside-work-tree"]) === "true";
+    } catch {
+      existingIsGit = false;
+    }
+    if (existingIsGit) {
+      let existingOrigin = "";
+      try {
+        existingOrigin = runGit(targetDir, ["remote", "get-url", "origin"]);
+      } catch {
+        existingOrigin = "";
+      }
+      if (existingOrigin) {
+        let existingRepoNormalized = "";
+        try {
+          existingRepoNormalized = normalizeGithubRepo(existingOrigin);
+        } catch {
+          existingRepoNormalized = "";
+        }
+        const expectedFullName =
+          fullName || `${ghUser.login}/${candidateRepoName}`;
+        if (
+          !existingRepoNormalized ||
+          existingRepoNormalized.toLowerCase() !== expectedFullName.toLowerCase()
+        ) {
+          throw new Error(
+            `Folder ${targetDir} sudah merupakan repo Git dengan remote berbeda (${existingOrigin}). Pilih folder baru atau kosong agar tidak menimpa repo lain.`
+          );
+        }
+      }
+    }
+  }
+
   if (!fullName) {
-    const repoName =
-      params.repoName?.trim() || slugifyFilename(bundle.project.title);
     const created = await createGithubRepo({
       token: cleanToken,
-      name: repoName,
+      name: candidateRepoName,
       description:
         params.description?.trim() || bundle.project.idea.slice(0, 200),
       isPrivate: params.isPrivate !== false,
     });
     fullName = created.fullName;
     htmlUrl = created.htmlUrl;
-  }
-
-  const repoSlug = fullName.split("/")[1] || slugifyFilename(bundle.project.title);
-  const rawTarget =
-    params.workspacePath?.trim() ||
-    bundle.project.workspacePath.trim() ||
-    path.resolve(process.cwd(), "..", repoSlug);
-
-  const targetDir = validateWorkspacePath(rawTarget);
-  if (!targetDir) {
-    throw new Error("Path folder proyek lokal tidak valid.");
   }
 
   const effectiveWorkflowMode: GitWorkflowMode =
@@ -502,10 +589,6 @@ export async function bootstrapProjectGitRepo(params: {
   const basicAuth = Buffer.from(`x-access-token:${cleanToken}`, "utf8").toString(
     "base64"
   );
-  const authArgs = [
-    "-c",
-    `http.https://github.com/.extraheader=AUTHORIZATION: basic ${basicAuth}`,
-  ];
   const sanitizeErr = (err: unknown): string => {
     const raw =
       err instanceof Error ? err.message : "Gagal melakukan git push ke GitHub.";
@@ -517,11 +600,17 @@ export async function bootstrapProjectGitRepo(params: {
 
   const branchesPushed: string[] = [];
   const pushBranch = (branchName: string) => {
-    execFileSync("git", [...authArgs, "push", "-u", "origin", branchName], {
+    execFileSync("git", ["push", "-u", "origin", branchName], {
       cwd: targetDir,
       encoding: "utf8",
       timeout: 25_000,
       stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        ...process.env,
+        GIT_CONFIG_COUNT: "1",
+        GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
+        GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basicAuth}`,
+      },
     });
     branchesPushed.push(branchName);
   };

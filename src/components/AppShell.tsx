@@ -83,6 +83,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+    };
+  }, []);
 
   const mobileTriggerRef = useRef<HTMLButtonElement | null>(null);
   const mobileCloseRef = useRef<HTMLButtonElement | null>(null);
@@ -218,6 +226,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   ) => {
     e.preventDefault();
     e.stopPropagation();
+    if (confirmDeleteId !== projectId) {
+      setConfirmDeleteId(projectId);
+      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+      confirmTimerRef.current = setTimeout(() => {
+        setConfirmDeleteId((cur) => (cur === projectId ? null : cur));
+      }, 4000);
+      return;
+    }
+    if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+    setConfirmDeleteId(null);
     setDeletingId(projectId);
     try {
       const res = await fetch(`/api/projects/${projectId}`, {
@@ -420,10 +438,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     type="button"
                     onClick={(e) => void handleDeleteProject(e, proj.id)}
                     disabled={deletingId === proj.id}
-                    aria-label={`Hapus proyek ${proj.title}`}
-                    className="absolute right-1.5 min-w-[34px] min-h-[34px] flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--danger-soft)] opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 transition-opacity"
+                    aria-label={
+                      confirmDeleteId === proj.id
+                        ? `Konfirmasi hapus proyek ${proj.title}`
+                        : `Hapus proyek ${proj.title}`
+                    }
+                    className={
+                      confirmDeleteId === proj.id
+                        ? "absolute right-1.5 min-h-[32px] px-2 flex items-center justify-center rounded text-[11px] font-semibold bg-[var(--danger)] text-white opacity-100 transition-opacity"
+                        : "absolute right-1.5 min-w-[34px] min-h-[34px] flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--danger-soft)] opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 transition-opacity"
+                    }
                   >
-                    <TrashIcon className="w-3.5 h-3.5" />
+                    {confirmDeleteId === proj.id ? (
+                      "Hapus?"
+                    ) : (
+                      <TrashIcon className="w-3.5 h-3.5" />
+                    )}
                   </button>
                 </li>
               );
@@ -526,7 +556,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <div className="flex-1 min-w-0 flex flex-col min-h-screen">
           {/* Compact Top Header */}
-          <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/95 px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+          <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 min-w-0">
               <button
                 ref={mobileTriggerRef}
@@ -571,21 +601,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href="/settings"
                 className="inline-flex items-center gap-2 min-h-[40px] px-3 rounded-md text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
               >
-                <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${
-                    settings?.effectiveMode === "live"
-                      ? "bg-[var(--success)]"
-                      : "bg-[var(--warning)]"
-                  }`}
-                  aria-hidden="true"
-                />
-                <span>
-                  {!settings
-                    ? "Settings"
-                    : settings.effectiveMode === "live"
-                    ? `${settings.provider} (${settings.model})`
-                    : "Mode Template"}
-                </span>
+                {!settings ? (
+                  <span className="inline-flex items-center gap-2">
+                    <span
+                      className="w-2 h-2 rounded-full bg-[var(--border-strong)] animate-pulse shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span className="w-20 h-3 rounded bg-[var(--bg-surface-2)] animate-pulse" />
+                  </span>
+                ) : (
+                  <>
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        settings.effectiveMode === "live"
+                          ? "bg-[var(--success)]"
+                          : "bg-[var(--warning)]"
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {settings.effectiveMode === "live"
+                        ? `${settings.provider} (${settings.model})`
+                        : "Mode Template"}
+                    </span>
+                  </>
+                )}
               </Link>
             </div>
           </header>
