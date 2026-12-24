@@ -135,14 +135,20 @@ export function buildGitWorkflowRules(project: PlannerProject): string[] {
   const mode = project.gitWorkflowMode || "solo_dev";
   if (mode === "none") return [];
 
+  const hasRemote = Boolean(project.githubRepo?.trim());
+
   if (mode === "feature_branch") {
     return [
-      "5. **Disiplin Git & Branching (Eksperimen Aman):** Dilarang ngoding langsung di `main`. Buat branch baru `feat/<kode-task>-<nama>` dari `dev` untuk setiap task atau fitur uji coba, commit setelah lulus lint/typecheck/build, merge ke `dev` untuk testing, lalu merge ke `main` hanya jika sudah stabil dan disetujui user.",
+      hasRemote
+        ? "5. **Disiplin Git & Branching (Eksperimen Aman):** Dilarang ngoding langsung di `main`. Buat branch baru `feat/<kode-task>-<nama>` dari `dev` untuk setiap task atau fitur uji coba, commit setelah lulus lint/typecheck/build lalu langsung push ke remote (`git push -u origin <branch>`), merge ke `dev` & push `origin/dev` untuk testing, lalu merge/push ke `main` hanya jika sudah stabil dan disetujui user."
+        : "5. **Disiplin Git & Branching (Eksperimen Aman):** Dilarang ngoding langsung di `main`. Buat branch baru `feat/<kode-task>-<nama>` dari `dev` untuk setiap task atau fitur uji coba, commit setelah lulus lint/typecheck/build, merge ke `dev` untuk testing, lalu merge ke `main` hanya jika sudah stabil dan disetujui user.",
     ];
   }
 
   return [
-    "5. **Disiplin Git & Branching (Solo `main + dev`):** Dilarang ngoding langsung di `main`. Kerjakan perubahan di branch `dev`, commit berkala dengan pesan jelas setelah lulus lint/typecheck/build, lalu merge ke `main` hanya setelah dites dan disetujui user.",
+    hasRemote
+      ? "5. **Disiplin Git & Branching (Solo `main + dev`):** Dilarang ngoding langsung di `main`. Kerjakan perubahan di branch `dev`, commit berkala dengan pesan jelas setelah lulus lint/typecheck/build lalu langsung push ke GitHub (`git push origin dev`) agar progres tercatat online, dan merge/push ke `main` hanya setelah dites dan disetujui user."
+      : "5. **Disiplin Git & Branching (Solo `main + dev`):** Dilarang ngoding langsung di `main`. Kerjakan perubahan di branch `dev`, commit berkala dengan pesan jelas setelah lulus lint/typecheck/build, lalu merge ke `main` hanya setelah dites dan disetujui user.",
   ];
 }
 
