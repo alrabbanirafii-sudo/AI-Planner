@@ -21,7 +21,7 @@ Workbench perencanaan produk berbahasa Indonesia untuk membantu alur **vibe codi
    - Simpan proyek milik sendiri ke **Template Saya** (`Simpan Template`), plus **Ekspor & Impor Blueprint (`.blueprint.json`)** untuk berbagi konteks proyek antar perangkat/tim.
 
 4. **Engine LLM Modular & BYOK**
-   - Mendukung **Google Gemini API** (default), **OpenRouter**, **Groq**, **OpenAI**, **Ollama (Lokal)**, dan endpoint kompatibel OpenAI custom, plus **Mode Template** (offline/statis tanpa API key).
+   - Mendukung **Google Gemini API** (default), **Antigravity CLI (`agy`)** (memakai kuota Google AI Pro / Antigravity lokal tanpa API key tambahan untuk pemakaian personal), **OpenRouter**, **Groq**, **OpenAI**, **Ollama (Lokal)**, dan endpoint kompatibel OpenAI custom, plus **Mode Template** (offline/statis tanpa API key).
    - **Parallel Split PRD**, **Partial Patch Revisi PRD**, output HTML Desain non-JSON (`<<<META>>>` + `<<<HTML>>>`), **Two-Stage Task Benchmark** paralel, kontrol `thinkingConfig`, dan progres live **SSE**.
    - **Export Bundle ZIP** berisi `PRD.md`, `TASKS.md`, `ANTIGRAVITY_START_PROMPT.md`, folder `prompts/`, dan folder `designs/` sesuai versi aktif yang dipilih.
 

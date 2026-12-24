@@ -43,16 +43,31 @@ const EXECUTION_MODES: Array<{
   },
 ];
 
+interface AgyCliInfo {
+  installed: boolean;
+  disabled: boolean;
+  version: string;
+  binaryPath: string;
+}
+
+const AGY_INSTALL_CMD_WIN = "irm https://antigravity.google/cli/install.ps1 | iex";
+
 function SettingsForm({
   initialSettings,
   theme,
   setTheme,
   refreshSettings,
+  agyCliInfo,
+  checkingAgy,
+  onRefreshAgyStatus,
 }: {
   initialSettings: PublicSettings | null;
   theme: ThemeMode;
   setTheme: (next: ThemeMode) => Promise<void>;
   refreshSettings: () => Promise<void>;
+  agyCliInfo: AgyCliInfo | null;
+  checkingAgy: boolean;
+  onRefreshAgyStatus: () => Promise<void>;
 }) {
   const defaultProvider = initialSettings?.provider || "gemini";
   const [provider, setProvider] = useState<ProviderId>(defaultProvider);
@@ -107,7 +122,10 @@ function SettingsForm({
           model: model.trim() || activePreset.defaultModel,
           apiKey: apiKeyInput.trim() || undefined,
           clearApiKey: clearKey,
-          baseUrl: baseUrl.trim() || activePreset.defaultBaseUrl,
+          baseUrl:
+            provider === "antigravity_cli"
+              ? ""
+              : baseUrl.trim() || activePreset.defaultBaseUrl,
           preferredAgent,
           executionMode,
           theme,
@@ -146,7 +164,10 @@ function SettingsForm({
           provider,
           model: model.trim() || activePreset.defaultModel,
           apiKey: apiKeyInput.trim() || undefined,
-          baseUrl: baseUrl.trim() || activePreset.defaultBaseUrl,
+          baseUrl:
+            provider === "antigravity_cli"
+              ? ""
+              : baseUrl.trim() || activePreset.defaultBaseUrl,
         }),
       });
       const data = (await res.json()) as {
@@ -377,23 +398,91 @@ function SettingsForm({
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <label
-              htmlFor="settings-base-url"
-              className="block text-xs font-semibold text-[var(--text-secondary)]"
-            >
-              Base URL Endpoint
-            </label>
-            <input
-              id="settings-base-url"
-              type="url"
-              value={baseUrl}
-              onChange={(e) => setBaseUrl(e.target.value)}
-              placeholder={activePreset.defaultBaseUrl}
-              className="w-full min-h-[42px] px-3 rounded-md text-xs font-mono bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[var(--border-strong)] text-[var(--text-primary)]"
-            />
+        {provider === "antigravity_cli" && (
+          <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-[var(--text-primary)]">
+                Status Antigravity CLI (agy)
+              </div>
+              <button
+                type="button"
+                disabled={checkingAgy}
+                onClick={() => void onRefreshAgyStatus()}
+                className="min-h-[30px] px-2.5 rounded text-[11px] font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-60 whitespace-nowrap"
+              >
+                {checkingAgy ? "Memeriksa..." : "Cek Ulang Status agy"}
+              </button>
+            </div>
+
+            {agyCliInfo?.installed ? (
+              <div className="space-y-1 text-xs">
+                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[var(--success-soft)] text-[var(--success)] border border-[var(--success)]/30 font-semibold">
+                  agy terdeteksi ({agyCliInfo.version || "aktif"})
+                </div>
+                {agyCliInfo.binaryPath && (
+                  <p className="text-[11px] font-mono text-[var(--text-muted)] break-all">
+                    Path: {agyCliInfo.binaryPath}
+                  </p>
+                )}
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Memakai kuota Google AI Pro / Antigravity kamu. Jalankan <code>agy models</code> di terminal untuk melihat slug model yang aktif di akunmu.
+                </p>
+              </div>
+            ) : agyCliInfo?.disabled ? (
+              <p className="text-xs text-[var(--text-muted)]">
+                Provider Antigravity CLI dinonaktifkan melalui environment <code>ALLOW_LOCAL_ANTIGRAVITY_CLI=false</code>.
+              </p>
+            ) : (
+              <div className="space-y-2.5 text-xs">
+                <p className="text-[var(--warning)] font-medium">
+                  agy CLI belum terdeteksi di PATH komputer ini.
+                </p>
+                <div className="space-y-1">
+                  <div className="text-[11px] text-[var(--text-secondary)]">
+                    1. Install agy CLI lewat PowerShell:
+                  </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                    <code className="flex-1 px-2.5 py-2 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] font-mono text-[11px] text-[var(--text-primary)] break-all">
+                      {AGY_INSTALL_CMD_WIN}
+                    </code>
+                    <CopyButton
+                      text={AGY_INSTALL_CMD_WIN}
+                      label="Salin Perintah Install"
+                      className="shrink-0 whitespace-nowrap"
+                    />
+                  </div>
+                </div>
+                <p className="text-[11px] text-[var(--text-secondary)]">
+                  2. Buka terminal baru, jalankan <code>agy</code>, lalu login dengan <strong>Continue with Google</strong> (akun Google AI Pro kamu). Setelah itu klik <strong>Cek Ulang Status agy</strong> di atas.
+                </p>
+              </div>
+            )}
           </div>
+        )}
+
+        <div
+          className={`grid grid-cols-1 ${
+            provider === "antigravity_cli" ? "" : "sm:grid-cols-2"
+          } gap-4`}
+        >
+          {provider !== "antigravity_cli" && (
+            <div className="space-y-1.5">
+              <label
+                htmlFor="settings-base-url"
+                className="block text-xs font-semibold text-[var(--text-secondary)]"
+              >
+                Base URL Endpoint
+              </label>
+              <input
+                id="settings-base-url"
+                type="url"
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+                placeholder={activePreset.defaultBaseUrl}
+                className="w-full min-h-[42px] px-3 rounded-md text-xs font-mono bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[var(--border-strong)] text-[var(--text-primary)]"
+              />
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <label
@@ -814,6 +903,37 @@ function GithubIntegrationCard({
 
 export default function SettingsPage() {
   const { settings, theme, setTheme, refreshSettings } = useAppShell();
+  const [agyCliInfo, setAgyCliInfo] = useState<AgyCliInfo | null>(null);
+  const [checkingAgy, setCheckingAgy] = useState(false);
+
+  const fetchAgyStatus = async () => {
+    setCheckingAgy(true);
+    try {
+      const res = await fetch("/api/settings", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as { agyCliInfo?: AgyCliInfo };
+      if (data.agyCliInfo) setAgyCliInfo(data.agyCliInfo);
+    } catch {
+      // Ignore status refresh failure
+    } finally {
+      setCheckingAgy(false);
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/settings", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { agyCliInfo?: AgyCliInfo } | null) => {
+        if (!cancelled && data?.agyCliInfo) {
+          setAgyCliInfo(data.agyCliInfo);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-8">
@@ -832,6 +952,9 @@ export default function SettingsPage() {
         theme={theme}
         setTheme={setTheme}
         refreshSettings={refreshSettings}
+        agyCliInfo={agyCliInfo}
+        checkingAgy={checkingAgy}
+        onRefreshAgyStatus={fetchAgyStatus}
       />
 
       <GithubIntegrationCard

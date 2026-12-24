@@ -46,7 +46,7 @@ Dokumen ini menjadi peta konteks utama bagi developer kolaborator maupun sesi AI
 - `CopyButton.tsx` & `Icons.tsx`: Tombol salin clipboard dengan feedback state dan ikon SVG inline.
 
 ### Engine LLM, Export, Keamanan & Blueprint (`src/lib/`)
-- `llm.ts`: Client REST **Gemini** (`generateContent` & `:streamGenerateContent?alt=sse`, header `x-goog-api-key`, `AbortSignal`, `thinkingConfig` otomatis dengan fallback 400 bila model tidak mendukung, retry transient `503`/`429`, fast-fail `429` kuota harian dengan pesan Indonesia) & **OpenAI-compatible** (`openrouter`, `groq`, `openai`, `ollama`, `custom`), lengkap dengan validasi anti-SSRF serta `extractJsonFromText`.
+- `llm.ts` & `antigravity-cli.ts`: Client REST **Gemini** (`generateContent` & `:streamGenerateContent?alt=sse`, header `x-goog-api-key`, `AbortSignal`, `thinkingConfig` otomatis dengan fallback 400 bila model tidak mendukung, retry transient `503`/`429`, fast-fail `429` kuota harian dengan pesan Indonesia), adapter lokal **Antigravity CLI (`agy`)** (khusus personal use, stdin pipe dalam sandbox folder kosong `os.tmpdir()/ai-planner-agy-sandbox`, parsing `--output-format stream-json`, validasi slug model, serta guard `ALLOW_LOCAL_ANTIGRAVITY_CLI=false`), & **OpenAI-compatible** (`openrouter`, `groq`, `openai`, `ollama`, `custom`), lengkap dengan validasi anti-SSRF serta `extractJsonFromText`.
 - `providers.ts`: Preset provider (`PROVIDER_PRESETS`), masking key, & env fallback (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`).
 - `prompts.ts`: Seluruh system/user prompts berbahasa Indonesia (Klarifikasi, PRD Part A & Part B, Partial Patch Revisi PRD, App Flow & ERD, Design Spec `DESIGN.md`, Task Plan Stage 1, Task Enrich Stage 2, dan Desain `<<<META>>>` + `<<<HTML>>>`).
 - `prd-engine.ts` & `prd-normalizer.ts`: **Parallel Split PRD** (`generateParallelPrd`), **Partial Patch Revisi** (`revisePrdWithPatch` + `mergePrdSectionPatch`), normalisasi 7 section kanonik PRD, `saveNewPrdVersion`, dan `replaceProjectTasks`.
@@ -86,7 +86,7 @@ Tabel didefinisikan di `src/db/schema.ts` dan dibuat/dimigrasi otomatis oleh `en
 - **Designs:** `POST /api/projects/[id]/designs/generate` (SSE/JSON), `POST /api/projects/[id]/designs/import`, `POST /api/designs/[screenId]/revise` (SSE/JSON), `DELETE /api/designs/[screenId]`
 - **Export:** `GET /api/projects/[id]/export?format=zip|prd|tasks|agent-prompt|design-html|flow|design-spec|agents-md`
 - **Blueprints / Templates:** `GET /api/templates`, `POST /api/templates/import`, `GET/DELETE /api/templates/[slug]`, `GET /api/templates/[slug]/export`, `POST /api/templates/[slug]/use`, `POST /api/projects/[id]/save-template`
-- **Settings:** `GET/PUT /api/settings` (mengembalikan `mcpInfo: { serverPath, dbPath }`), `POST /api/settings/test`, `POST /api/settings/github-test`
+- **Settings:** `GET/PUT /api/settings` (mengembalikan `agyCliInfo` & `mcpInfo: { serverPath, dbPath }`), `POST /api/settings/test`, `POST /api/settings/github-test`
 - **GitHub Kickoff (Fase 5):** `POST /api/projects/[id]/github/bootstrap`
 
 ---
@@ -94,6 +94,7 @@ Tabel didefinisikan di `src/db/schema.ts` dan dibuat/dimigrasi otomatis oleh `en
 ## 3. Catatan Status Rilis (`v2.1`)
 
 - Branch **`main`** sudah memuat seluruh implementasi lengkap **Fase 1-3 + Engine Upgrade + Security Hardening + Fase 4A (Context Layer: App Flow & `DESIGN.md`) + Fase 4B (`ai-planner-mcp`) + Fase 4C (Blueprints & `.blueprint.json` Export/Import) + Fase 4D (Agent-Driven UX Brief & Two-Way `DESIGN.md`) + Fase 5 (GitHub Kickoff 1 Klik & Kartu Siap Ngoding)**.
+- **Fase 6 (Provider Antigravity CLI `agy` untuk personal use)** aktif diuji pada branch `dev` sebelum digabung ke `main`.
 - Tidak ada script migrasi terpisah yang wajib dijalankan manual: `getDb()` memanggil `ensureSchema()` otomatis pada akses pertama dan membuat/memigrasi `./data/ai-planner.db`.
 - Untuk menguji fitur UI tanpa menghabiskan kuota API key, aktifkan **Mode Template** di halaman `/settings`.
 
