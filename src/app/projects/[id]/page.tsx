@@ -19,6 +19,7 @@ import {
 } from "@/components/ContextBundleBar";
 import { DesignCanvasPane } from "@/components/DesignCanvasPane";
 import { FlowDiagramPane } from "@/components/FlowDiagramPane";
+import { ChevronDownIcon } from "@/components/Icons";
 import { PrdDocumentPane } from "@/components/PrdDocumentPane";
 import { ProgressBanner } from "@/components/ProgressBanner";
 import { ProjectGitPanel } from "@/components/ProjectGitPanel";
@@ -110,7 +111,32 @@ function ProjectWorkspaceContent({
 
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+  const headerMenuRef = useRef<HTMLDivElement | null>(null);
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
+
+  useEffect(() => {
+    if (!headerMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        headerMenuRef.current &&
+        !headerMenuRef.current.contains(e.target as Node)
+      ) {
+        setHeaderMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setHeaderMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [headerMenuOpen]);
   const [gitPanelOpen, setGitPanelOpen] = useState(false);
   const [tplTitleDraft, setTplTitleDraft] = useState("");
   const [tplSummaryDraft, setTplSummaryDraft] = useState("");
@@ -1141,27 +1167,55 @@ function ProjectWorkspaceContent({
               <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] truncate">
                 {project.title}
               </h1>
-              <button
-                type="button"
-                onClick={() => setEditingTitle(true)}
-                className="min-h-[40px] sm:min-h-[32px] px-2.5 sm:px-2 rounded text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
-              >
-                Ubah nama
-              </button>
-              {(hasPrd || tasks.length > 0) && (
+              <div ref={headerMenuRef} className="relative">
                 <button
                   type="button"
-                  onClick={() => {
-                    setTplTitleDraft(project.title);
-                    setTplSummaryDraft(project.idea.slice(0, 140));
-                    setSavedTemplateSlug(null);
-                    setSaveTemplateOpen((v) => !v);
-                  }}
-                  className="min-h-[40px] sm:min-h-[32px] px-3 sm:px-2.5 rounded text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                  onClick={() => setHeaderMenuOpen((v) => !v)}
+                  aria-expanded={headerMenuOpen}
+                  aria-haspopup="menu"
+                  aria-label="Opsi proyek"
+                  className="inline-flex items-center gap-1 min-h-[40px] sm:min-h-[32px] px-2.5 rounded text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] whitespace-nowrap"
                 >
-                  Simpan Template
+                  <span>Opsi</span>
+                  <ChevronDownIcon className="w-3.5 h-3.5" />
                 </button>
-              )}
+
+                {headerMenuOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Menu opsi proyek"
+                    className="absolute left-0 mt-1.5 w-52 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl p-1.5 z-30"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        setEditingTitle(true);
+                      }}
+                      className="w-full text-left flex items-center px-3 min-h-[40px] rounded-md text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
+                    >
+                      Ubah nama proyek
+                    </button>
+                    {(hasPrd || tasks.length > 0) && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setHeaderMenuOpen(false);
+                          setTplTitleDraft(project.title);
+                          setTplSummaryDraft(project.idea.slice(0, 140));
+                          setSavedTemplateSlug(null);
+                          setSaveTemplateOpen((v) => !v);
+                        }}
+                        className="w-full text-left flex items-center px-3 min-h-[40px] rounded-md text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
+                      >
+                        Simpan sebagai Blueprint
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setGitPanelOpen((v) => !v)}
