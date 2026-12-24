@@ -590,10 +590,11 @@ function McpIntegrationCard() {
         {[
           ["list_projects", "Lihat semua proyek & progres task"],
           ["get_project_context", "Baca PRD, FLOW.md, DESIGN.md & daftar layar"],
-          ["get_next_task", "Ambil task berikutnya + prompt & acuan file"],
+          ["get_next_task", "Ambil task berikutnya + prompt, branch & acuan file"],
           ["update_task_status", "Tandai todo / in_progress / done / failed"],
           ["get_design_screen", "Ambil HTML prototipe layar tertentu"],
           ["export_workspace_files", "Tulis AGENTS/PRD/FLOW/DESIGN/TASKS langsung ke folder"],
+          ["save_design_spec", "Simpan balik DESIGN.md final buatan agent"],
         ].map(([toolName, desc]) => (
           <div
             key={toolName}
@@ -621,6 +622,196 @@ function McpIntegrationCard() {
   );
 }
 
+function GithubIntegrationCard({
+  settings,
+  refreshSettings,
+}: {
+  settings: PublicSettings | null;
+  refreshSettings: () => Promise<void>;
+}) {
+  const [tokenInput, setTokenInput] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+
+  const handleSaveToken = async (e: React.FormEvent, clear = false) => {
+    e.preventDefault();
+    if (!clear && !tokenInput.trim()) {
+      setStatusMsg({
+        ok: false,
+        text: "Tempel GitHub Personal Access Token terlebih dahulu.",
+      });
+      return;
+    }
+    setSaving(true);
+    setStatusMsg(null);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          clear
+            ? { clearGithubToken: true }
+            : { githubToken: tokenInput.trim() }
+        ),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setStatusMsg({
+          ok: false,
+          text: data.error || "Gagal menyimpan token GitHub.",
+        });
+        return;
+      }
+      setTokenInput("");
+      await refreshSettings();
+      setStatusMsg({
+        ok: true,
+        text: clear
+          ? "Token GitHub berhasil dihapus."
+          : "Token GitHub berhasil disimpan (terenkripsi AES-256-GCM).",
+      });
+    } catch {
+      setStatusMsg({
+        ok: false,
+        text: "Koneksi gagal saat menyimpan token GitHub.",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleTestGithub = async () => {
+    setTesting(true);
+    setStatusMsg(null);
+    try {
+      const res = await fetch("/api/settings/github-test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          tokenInput.trim() ? { githubToken: tokenInput.trim() } : {}
+        ),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        login?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setStatusMsg({
+          ok: false,
+          text: data.error || "Tes koneksi GitHub gagal.",
+        });
+        return;
+      }
+      setStatusMsg({
+        ok: true,
+        text: `Terhubung ke GitHub sebagai @${data.login}.`,
+      });
+    } catch {
+      setStatusMsg({
+        ok: false,
+        text: "Koneksi gagal saat menguji token GitHub.",
+      });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  return (
+    <section
+      aria-labelledby="github-section-title"
+      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="space-y-1 min-w-0 flex-1">
+          <h2
+            id="github-section-title"
+            className="text-sm font-semibold text-[var(--text-primary)]"
+          >
+            Integrasi GitHub (Kickoff 1 Klik)
+          </h2>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Simpan Personal Access Token secara terenkripsi di SQLite lokal agar kamu bisa membuat repo GitHub, folder proyek lokal, dan push awal (main & dev) dalam 1 klik langsung dari halaman proyek.
+          </p>
+        </div>
+        {settings?.hasGithubToken && (
+          <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[var(--success-soft)] text-[var(--success)] border border-[var(--success)]/30 shrink-0 whitespace-nowrap">
+            Token aktif ({settings.maskedGithubToken})
+          </span>
+        )}
+      </div>
+
+      <form onSubmit={(e) => void handleSaveToken(e, false)} className="space-y-3">
+        <div className="space-y-1.5">
+          <label
+            htmlFor="settings-github-token"
+            className="block text-xs font-semibold text-[var(--text-secondary)]"
+          >
+            GitHub Personal Access Token (opsional)
+          </label>
+          <input
+            id="settings-github-token"
+            type="password"
+            value={tokenInput}
+            onChange={(e) => setTokenInput(e.target.value)}
+            placeholder="github_pat_... atau ghp_..."
+            autoComplete="off"
+            className="w-full min-h-[42px] px-3 rounded-md text-xs font-mono bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[var(--border-strong)] text-[var(--text-primary)]"
+          />
+          <p className="text-[11px] text-[var(--text-muted)]">
+            Gunakan Classic PAT dengan scope <code>repo</code> (paling mudah), atau Fine-Grained PAT dengan akses <strong>Contents</strong> & <strong>Administration</strong> (Read & write). Token tidak pernah dikirim ke client, MCP, atau ZIP export.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="submit"
+            disabled={saving}
+            className="min-h-[40px] px-4 rounded-md text-xs font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 whitespace-nowrap"
+          >
+            {saving ? "Menyimpan..." : "Simpan Token"}
+          </button>
+          <button
+            type="button"
+            disabled={testing}
+            onClick={() => void handleTestGithub()}
+            className="min-h-[40px] px-4 rounded-md text-xs font-semibold border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] disabled:opacity-60 whitespace-nowrap"
+          >
+            {testing ? "Menguji..." : "Tes Koneksi GitHub"}
+          </button>
+          {settings?.hasGithubToken && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={(e) => void handleSaveToken(e, true)}
+              className="min-h-[40px] px-3.5 rounded-md text-xs font-medium border border-[var(--danger)]/50 text-[var(--danger)] hover:bg-[var(--danger-soft)] whitespace-nowrap"
+            >
+              Hapus Token
+            </button>
+          )}
+        </div>
+      </form>
+
+      {statusMsg && (
+        <p
+          role={statusMsg.ok ? "status" : "alert"}
+          className={`text-xs font-medium px-3 py-2 rounded-md border ${
+            statusMsg.ok
+              ? "text-[var(--success)] bg-[var(--success-soft)] border-[var(--success)]/30"
+              : "text-[var(--danger)] bg-[var(--danger-soft)] border-[var(--danger)]/30"
+          }`}
+        >
+          {statusMsg.text}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export default function SettingsPage() {
   const { settings, theme, setTheme, refreshSettings } = useAppShell();
 
@@ -640,6 +831,11 @@ export default function SettingsPage() {
         initialSettings={settings}
         theme={theme}
         setTheme={setTheme}
+        refreshSettings={refreshSettings}
+      />
+
+      <GithubIntegrationCard
+        settings={settings}
         refreshSettings={refreshSettings}
       />
 

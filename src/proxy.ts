@@ -40,6 +40,12 @@ function getRateLimitRule(
   if (method === "POST" && pathname === "/api/settings/test") {
     return { bucket: "settings-test", max: 15, windowMs: 60_000 };
   }
+  if (method === "POST" && pathname === "/api/settings/github-test") {
+    return { bucket: "github-test", max: 15, windowMs: 60_000 };
+  }
+  if (method === "POST" && /^\/api\/projects\/[^/]+\/github\/bootstrap$/.test(pathname)) {
+    return { bucket: "github-bootstrap", max: 10, windowMs: 60_000 };
+  }
   if (
     method === "GET" &&
     (/^\/api\/projects\/[^/]+\/export$/.test(pathname) ||

@@ -116,7 +116,7 @@ export function parseTaskPromptBlocks(rawText: string): Map<string, string> {
       i + 1 < matches.length ? (matches[i + 1].index ?? rawText.length) : rawText.length;
 
     let body = rawText.slice(startIdx, nextStart);
-    const endMarkerIdx = body.search(/<<<END_PROMPT>>>/i);
+    const endMarkerIdx = body.search(/<{2,3}\s*END_PROMPT\s*>{1,3}/i);
     if (endMarkerIdx !== -1) {
       body = body.slice(0, endMarkerIdx);
     }
@@ -125,6 +125,7 @@ export function parseTaskPromptBlocks(rawText: string): Map<string, string> {
       .trim()
       .replace(/^```(?:text|markdown)?\s*\r?\n/i, "")
       .replace(/\r?\n```\s*$/i, "")
+      .replace(/\s*<{2,3}\s*END_PROMPT\s*>*\s*$/gi, "")
       .trim();
 
     if (cleanedPrompt.length > 30) {

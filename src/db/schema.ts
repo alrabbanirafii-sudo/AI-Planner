@@ -5,6 +5,7 @@ export const settings = sqliteTable("settings", {
   provider: text("provider").notNull().default("gemini"),
   model: text("model").notNull().default("gemini-3.5-flash-lite"),
   apiKey: text("api_key").notNull().default(""),
+  githubToken: text("github_token").notNull().default(""),
   baseUrl: text("base_url").notNull().default(""),
   theme: text("theme").notNull().default("dark"),
   preferredAgent: text("preferred_agent").notNull().default("Antigravity"),
@@ -20,6 +21,9 @@ export const projects = sqliteTable("projects", {
   status: text("status").notNull().default("clarifying"),
   techStackSummary: text("tech_stack_summary").notNull().default(""),
   recommendedTarget: text("recommended_target").notNull().default(""),
+  gitWorkflowMode: text("git_workflow_mode").notNull().default("solo_dev"),
+  githubRepo: text("github_repo").notNull().default(""),
+  workspacePath: text("workspace_path").notNull().default(""),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
 });
