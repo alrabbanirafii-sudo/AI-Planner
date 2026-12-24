@@ -19,6 +19,14 @@ export const metadata: Metadata = {
   title: "AI-Planner | Perencana PRD & Benchmark Vibe Coding",
   description:
     "Ubah ide aplikasi mentah menjadi PRD terstruktur, daftar task benchmark, rekomendasi model, dan prompt siap paste untuk Antigravity.",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [{ url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
+  },
 };
 
 const themeInitScript = `
