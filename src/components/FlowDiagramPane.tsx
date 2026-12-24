@@ -180,7 +180,7 @@ export function FlowDiagramPane({
         <div
           role="tablist"
           aria-label="Tampilan App Flow"
-          className="inline-flex p-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] self-start"
+          className="inline-flex max-w-full overflow-x-auto p-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] self-start"
         >
           {[
             { id: "flow" as const, label: "User Flow & Route Map" },
@@ -247,6 +247,7 @@ export function FlowDiagramPane({
       {subTab === "flow" && (
         <div className="space-y-4">
           <MermaidDiagram
+            key={`flow-${activeFlow.id}`}
             title="User Flow & Navigasi Layar (flowchart TD)"
             code={activeFlow.userFlowMermaid}
           />
@@ -267,6 +268,7 @@ export function FlowDiagramPane({
 
       {subTab === "erd" && (
         <MermaidDiagram
+          key={`erd-${activeFlow.id}`}
           title="Database / Data Store Entity Relationship Diagram (erDiagram)"
           code={activeFlow.erdMermaid}
         />

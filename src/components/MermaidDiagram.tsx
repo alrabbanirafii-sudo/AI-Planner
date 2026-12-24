@@ -8,14 +8,63 @@ interface MermaidDiagramProps {
   title: string;
 }
 
+const MAX_CACHE_ENTRIES = 40;
+const svgCache = new Map<string, string>();
+let renderSeq = 0;
+let renderQueue: Promise<void> = Promise.resolve();
+
+function enqueueMermaidRender<T>(task: () => Promise<T>): Promise<T> {
+  const result = renderQueue.then(task, task);
+  renderQueue = result.then(
+    () => undefined,
+    () => undefined
+  );
+  return result;
+}
+
+function setCachedSvg(key: string, svg: string) {
+  if (svgCache.has(key)) {
+    svgCache.delete(key);
+  }
+  svgCache.set(key, svg);
+  if (svgCache.size > MAX_CACHE_ENTRIES) {
+    const oldestKey = svgCache.keys().next().value;
+    if (oldestKey) {
+      svgCache.delete(oldestKey);
+    }
+  }
+}
+
+function cleanupMermaidTempNodes(uniqueId: string) {
+  if (typeof document === "undefined") return;
+  document.getElementById(`d${uniqueId}`)?.remove();
+  document.getElementById(uniqueId)?.remove();
+}
+
 export function MermaidDiagram({ code, title }: MermaidDiagramProps) {
   const rawId = useId();
   const renderId = `mmd_${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const [svg, setSvg] = useState<string>("");
-  const [renderError, setRenderError] = useState<string | null>(null);
+  const [rendered, setRendered] = useState<{
+    key: string;
+    svg: string;
+    error: string | null;
+  }>({ key: "", svg: "", error: null });
   const [showCode, setShowCode] = useState(false);
   const [zoomPct, setZoomPct] = useState<number>(100);
   const [themeKey, setThemeKey] = useState<"dark" | "light">("dark");
+
+  const trimmedCode = code.trim();
+  const cacheKey = `${themeKey}::${trimmedCode}`;
+  const cachedSvg = trimmedCode ? svgCache.get(cacheKey) || "" : "";
+  const activeSvg =
+    cachedSvg || (rendered.key === cacheKey ? rendered.svg : "");
+  const effectiveError = !trimmedCode
+    ? "Diagram belum tersedia."
+    : activeSvg
+    ? null
+    : rendered.key === cacheKey
+    ? rendered.error
+    : null;
 
   useEffect(() => {
     const readTheme = () => {
@@ -33,15 +82,24 @@ export function MermaidDiagram({ code, title }: MermaidDiagramProps) {
   }, []);
 
   useEffect(() => {
+    if (!trimmedCode || svgCache.has(cacheKey)) {
+      return;
+    }
+
     let cancelled = false;
 
-    async function renderChart() {
-      if (!code.trim()) {
-        setSvg("");
-        setRenderError("Diagram belum tersedia.");
+    void enqueueMermaidRender(async () => {
+      if (cancelled) return;
+
+      const existing = svgCache.get(cacheKey);
+      if (existing) {
+        if (!cancelled) {
+          setRendered({ key: cacheKey, svg: existing, error: null });
+        }
         return;
       }
 
+      const uniqueId = `${renderId}_${++renderSeq}`;
       try {
         const mermaidMod = await import("mermaid");
         const mermaid = mermaidMod.default;
@@ -90,29 +148,31 @@ export function MermaidDiagram({ code, title }: MermaidDiagramProps) {
           fontFamily: "var(--font-sans), ui-sans-serif, system-ui, sans-serif",
         });
 
-        const uniqueId = `${renderId}_${Date.now()}`;
-        const result = await mermaid.render(uniqueId, code);
+        const result = await mermaid.render(uniqueId, trimmedCode);
+        setCachedSvg(cacheKey, result.svg);
         if (!cancelled) {
-          setSvg(result.svg);
-          setRenderError(null);
+          setRendered({ key: cacheKey, svg: result.svg, error: null });
         }
       } catch (err) {
         if (!cancelled) {
-          setSvg("");
-          setRenderError(
-            err instanceof Error
-              ? err.message
-              : "Diagram Mermaid gagal dirender. Lihat kode sumber di bawah."
-          );
+          setRendered({
+            key: cacheKey,
+            svg: "",
+            error:
+              err instanceof Error
+                ? err.message
+                : "Diagram Mermaid gagal dirender. Lihat kode sumber di bawah.",
+          });
         }
+      } finally {
+        cleanupMermaidTempNodes(uniqueId);
       }
-    }
+    });
 
-    void renderChart();
     return () => {
       cancelled = true;
     };
-  }, [code, renderId, themeKey]);
+  }, [cacheKey, renderId, themeKey, trimmedCode]);
 
   return (
     <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
@@ -122,7 +182,7 @@ export function MermaidDiagram({ code, title }: MermaidDiagramProps) {
         </span>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {!showCode && !renderError && (
+          {!showCode && !effectiveError && (
             <div className="inline-flex rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5">
               {[75, 100, 125].map((pct) => (
                 <button
@@ -153,11 +213,11 @@ export function MermaidDiagram({ code, title }: MermaidDiagramProps) {
         </div>
       </div>
 
-      {showCode || renderError ? (
+      {showCode || effectiveError ? (
         <div className="p-4 space-y-2 bg-[var(--bg-canvas)]">
-          {renderError && (
+          {effectiveError && (
             <p className="text-xs text-[var(--warning)]">
-              Catatan render diagram: {renderError}
+              Catatan render diagram: {effectiveError}
             </p>
           )}
           <pre className="p-3 rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-secondary)] overflow-auto max-h-[480px] whitespace-pre-wrap">
@@ -165,8 +225,8 @@ export function MermaidDiagram({ code, title }: MermaidDiagramProps) {
           </pre>
         </div>
       ) : (
-        <div className="p-4 bg-[var(--bg-canvas)] overflow-auto min-h-[320px] flex justify-center items-start">
-          {!svg ? (
+        <div className="p-4 bg-[var(--bg-canvas)] overflow-auto min-h-[320px] w-full flex justify-center items-start">
+          {!activeSvg ? (
             <div className="py-12 text-xs text-[var(--text-muted)]">
               Merender diagram {title}...
             </div>
@@ -176,8 +236,8 @@ export function MermaidDiagram({ code, title }: MermaidDiagramProps) {
                 transform: `scale(${zoomPct / 100})`,
                 transformOrigin: "top center",
               }}
-              className="max-w-full [&>svg]:max-w-full [&>svg]:h-auto"
-              dangerouslySetInnerHTML={{ __html: svg }}
+              className="w-full flex justify-center [&>svg]:max-w-full [&>svg]:h-auto"
+              dangerouslySetInnerHTML={{ __html: activeSvg }}
             />
           )}
         </div>
