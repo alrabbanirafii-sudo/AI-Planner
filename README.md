@@ -29,6 +29,7 @@ Workbench perencanaan produk berbahasa Indonesia untuk membantu alur **vibe codi
    - **Tab `App Flow`:** Generate diagram **Mermaid** (`flowchart TD` + `erDiagram`) & tabel **Peta Rute**, ikut tema gelap/terang, serta banner sinkronisasi otomatis saat PRD naik versi.
    - **UX Brief (`DESIGN.md`) & Two-Way Import:** Menyusun UX & UI Brief (inventaris layar, hierarki informasi, state matrix, dan micro-copy Indonesia) tanpa mengunci palet warna/font slop agar visual 100% dirancang oleh coding agent + skill desainnya (`antislop`, `impeccable`, `ui-ux-pro-max`, dll.), lengkap dengan fitur **Impor / Paste `DESIGN.md` Final** dan **Import HTML Eksternal**.
    - **Smart Bundle ZIP:** Otomatis menyertakan `AGENTS.md`, `FLOW.md`, `DESIGN.md`, `PRD.md`, `TASKS.md`, `prompts/`, dan `designs/`.
+   - **1-Klik Siapkan Semua Paket:** Setelah PRD siap, bar **Paket Konteks** menjalankan `App Flow` + `UX Brief` secara paralel lalu `Task Benchmark`, kemudian langsung memunculkan tombol **Buat Repo GitHub & Folder Lokal**.
 
 6. **Local MCP Server `ai-planner-mcp` (Fase 4B + Fase 4D)**
    - Jalankan `npm run mcp` (atau daftarkan di `mcp_config.json` dari halaman `/settings`) agar coding agent bisa memanggil `list_projects`, `get_project_context`, `get_next_task`, `update_task_status`, `get_design_screen`, `export_workspace_files`, dan **`save_design_spec`** (menyimpan balik `DESIGN.md` final buatan agent) langsung tanpa copy-paste manual.
